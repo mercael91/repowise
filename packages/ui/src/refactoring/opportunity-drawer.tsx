@@ -29,11 +29,6 @@ import { CodeBlock } from "./plan-detail";
 import { SourceExcerpt } from "./source-excerpt";
 import { RelatedWork, type RelatedWorkSlotProps } from "../health/related-work";
 import { PreviewBadge } from "../health/preview-badge";
-import { GenerateCodePanel } from "./generate-code-panel";
-import {
-  RefactoringModelToggle,
-  type RefactoringModelToggleProps,
-} from "./refactoring-settings-card";
 import { extractHelperDetail, extractMethodSignature, formatSpans, stepExcerptRange } from "./types";
 import {
   ORDERING_NOTE,
@@ -45,7 +40,6 @@ import {
   stepSummary,
 } from "./opportunity";
 import type {
-  GeneratedCode,
   OpportunityStatus,
   OpportunityStep,
   RefactoringOpportunityDetail,
@@ -82,10 +76,6 @@ export interface OpportunityDrawerProps extends RelatedWorkSlotProps {
    * makes; omit it and a step shows only what its stored plan carries.
    */
   readSource?: ((path: string) => Promise<string>) | undefined;
-  /** Opt-in model drafting of one step's diff. Omit when generation is off. */
-  onGenerateCode?: ((plan: RefactoringPlan) => Promise<GeneratedCode>) | undefined;
-  /** Offer the model switch inside steps when code generation is off. */
-  modelSetting?: RefactoringModelToggleProps | undefined;
 }
 
 export function OpportunityDrawer({
@@ -99,8 +89,6 @@ export function OpportunityDrawer({
   onOpenStep,
   fileHref,
   readSource,
-  onGenerateCode,
-  modelSetting,
   related,
   relatedWorkHref,
   onNavigate,
@@ -117,8 +105,6 @@ export function OpportunityDrawer({
             onOpenStep={onOpenStep}
             fileHref={fileHref}
             readSource={readSource}
-            onGenerateCode={onGenerateCode}
-            modelSetting={modelSetting}
             related={related}
             relatedWorkHref={relatedWorkHref}
             onNavigate={onNavigate}
@@ -175,8 +161,6 @@ function DrawerBody({
   onOpenStep,
   fileHref,
   readSource,
-  onGenerateCode,
-  modelSetting,
   related,
   relatedWorkHref,
   onNavigate,
@@ -192,8 +176,6 @@ function DrawerBody({
   onOpenStep?: ((planId: string) => void) | undefined;
   fileHref?: ((path: string, line?: number | null) => string | undefined) | undefined;
   readSource?: ((path: string) => Promise<string>) | undefined;
-  onGenerateCode?: ((plan: RefactoringPlan) => Promise<GeneratedCode>) | undefined;
-  modelSetting?: RefactoringModelToggleProps | undefined;
 } & RelatedWorkSlotProps) {
   const meta = typeMeta(detail.lead_refactoring_type || "");
   const plansById = React.useMemo(
@@ -369,8 +351,6 @@ function DrawerBody({
                 onOpenStep={onOpenStep}
                 fileHref={fileHref}
                 readSource={readSource}
-                onGenerateCode={onGenerateCode}
-                modelSetting={modelSetting}
               />
             ))}
           </ol>
@@ -509,8 +489,6 @@ function StepCard({
   onOpenStep,
   fileHref,
   readSource,
-  onGenerateCode,
-  modelSetting,
 }: {
   step: OpportunityStep;
   index: number;
@@ -521,8 +499,6 @@ function StepCard({
   onOpenStep?: ((planId: string) => void) | undefined;
   fileHref?: ((path: string, line?: number | null) => string | undefined) | undefined;
   readSource?: ((path: string) => Promise<string>) | undefined;
-  onGenerateCode?: ((plan: RefactoringPlan) => Promise<GeneratedCode>) | undefined;
-  modelSetting?: RefactoringModelToggleProps | undefined;
 }) {
   const meta = typeMeta(step.refactoring_type);
   const mechanical = step.applicability.classification === "mechanical";
@@ -592,19 +568,13 @@ function StepCard({
         </p>
       ) : null}
 
-      <StepCode
-        step={step}
-        plan={plan}
-        readSource={readSource}
-        onGenerateCode={onGenerateCode}
-        modelSetting={modelSetting}
-      />
+      <StepCode step={step} plan={plan} readSource={readSource} />
     </li>
   );
 }
 
 /**
- * The code a step changes, and a diff of the change when one is asked for.
+ * The code a step changes.
  *
  * Closed by default: a drawer of seven open excerpts would bury the order of
  * the steps, which is the drawer's subject. The excerpt prefers the text the
@@ -617,14 +587,10 @@ function StepCode({
   step,
   plan,
   readSource,
-  onGenerateCode,
-  modelSetting,
 }: {
   step: OpportunityStep;
   plan?: RefactoringPlan | undefined;
   readSource?: ((path: string) => Promise<string>) | undefined;
-  onGenerateCode?: ((plan: RefactoringPlan) => Promise<GeneratedCode>) | undefined;
-  modelSetting?: RefactoringModelToggleProps | undefined;
 }) {
   const [open, setOpen] = React.useState(false);
   const stored = plan ? extractHelperDetail(plan) : null;
@@ -639,7 +605,9 @@ function StepCode({
       return reads.get(path)!;
     };
   }, [readSource]);
-  if (!stored?.snippet && !canRead && !plan) return null;
+  // Without a readable file, an extraction still says which lines move.
+  const namesLines = Boolean(range?.extraction?.span || range?.stages.length);
+  if (!stored?.snippet && !canRead && !namesLines) return null;
   return (
     <div className="mt-2">
       <button
@@ -659,7 +627,6 @@ function StepCode({
             range={canRead ? range : null}
             readSource={readOnce}
           />
-          <StepDiff plan={plan} onGenerateCode={onGenerateCode} modelSetting={modelSetting} />
         </div>
       ) : null}
     </div>
@@ -738,26 +705,6 @@ function StepExcerpt({
       end={range.end}
       readSource={readSource!}
     />
-  );
-}
-
-/** The diff preview, the model setting that turns it on, or why it is off. */
-function StepDiff({
-  plan,
-  onGenerateCode,
-  modelSetting,
-}: {
-  plan?: RefactoringPlan | undefined;
-  onGenerateCode?: ((plan: RefactoringPlan) => Promise<GeneratedCode>) | undefined;
-  modelSetting?: RefactoringModelToggleProps | undefined;
-}) {
-  if (!plan) return null;
-  if (onGenerateCode) return <GenerateCodePanel plan={plan} onGenerate={onGenerateCode} />;
-  if (modelSetting) return <RefactoringModelToggle {...modelSetting} />;
-  return (
-    <p className="text-xs text-[var(--color-text-tertiary)]">
-      A diff preview is drafted by a model on request. Code generation is off here.
-    </p>
   );
 }
 

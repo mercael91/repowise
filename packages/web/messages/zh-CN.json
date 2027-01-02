@@ -987,8 +987,6 @@
       "providerDescription": "有了模型密钥，这个代码仓库的文档就可以用 AI 撰写。密钥随仓库一起保存，供界面或 CLI 触发的生成使用。密钥和模型在你点击“保存”后保存。",
       "captureTitle": "决策采集",
       "captureDescription": "从哪些来源为这个代码仓库挖掘架构决策，以及其中是否有任何环节会把正文发送给你配置的模型。采集只会添加背景记录：它挖掘出的任何内容都不会生效。",
-      "refactoringTitle": "重构代码生成",
-      "refactoringDescription": "选择是否用你配置的模型把重构计划变成可评审的差异。",
       "healthTitle": "索引健康",
       "healthDescription": "按群体对比漂移：文档页面与其页面向量、决策记录与其决策向量。出现缺口意味着搜索正在用过期的集合作答。",
       "deleteTitle": "删除这个代码仓库",
@@ -1587,7 +1585,7 @@
     "copyFailed": "复制失败",
     "advancedHints": {
       "agents": "智能体在此仓库中可用的 MCP 工具。",
-      "models": "决策捕获、重构代码生成和文档导出。",
+      "models": "决策捕获和文档导出。",
       "sync": "索引健康：搜索读取的页面和决策是否与数据库一致。"
     },
     "scope": {

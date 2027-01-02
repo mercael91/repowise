@@ -11,7 +11,6 @@ import type {
   ExtractCallSite,
   ExtractHelperReuse,
   ExtractSlot,
-  GeneratedCode,
   RefactoringPlan,
   RefactoringType,
 } from "@repowise-dev/types/refactoring";
@@ -20,8 +19,6 @@ import { formatNumber } from "../lib/format";
 export type {
   Confidence,
   EffortBucket,
-  GeneratedCode,
-  GeneratedSpan,
   RecommendationValidation,
   RecommendationValidationTarget,
   RefactoringPlan,
@@ -615,93 +612,6 @@ export interface PlanWin {
   /** A health-score win is rendered as the hero; the rest are supporting. */
   hero?: boolean;
   label: string;
-}
-
-// ── Generated code (the opt-in LLM enrichment result) ─────────────────────
-
-export type VerdictTone = "pass" | "fail" | "neutral";
-
-export interface GeneratedVerdict {
-  tone: VerdictTone;
-  /** Short headline, e.g. "Cohesion improved" / "Self-check skipped". */
-  label: string;
-  /** Optional supporting detail (the metric deltas, or the skip reason). */
-  detail?: string;
-}
-
-function fmtMetric(value: unknown): string | null {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
-}
-
-/**
- * Read a generation self-check into a single verdict for the UI. Extract Class
- * reports an LCOM4 + TCC before/after delta; Split File reports whether the
- * generated files are below the size floor and the symbols are cleanly
- * partitioned. Any skipped/absent check — and any type without a self-check —
- * returns a neutral note rather than a false pass.
- */
-export function generatedVerdict(result: GeneratedCode): GeneratedVerdict | null {
-  const v = result.validation;
-  if (!v || typeof v !== "object") return null;
-  const status = v.status;
-  if (status === "skipped") {
-    const reason = typeof v.reason === "string" ? v.reason : null;
-    return {
-      tone: "neutral",
-      label: "Self-check skipped",
-      ...(reason ? { detail: reason } : {}),
-    };
-  }
-  if (status !== "checked") return null;
-
-  if (result.refactoring_type === "extract_method") {
-    const improved = v.improved === true;
-    const parts: string[] = [];
-    const before = fmtMetric(v.original_ccn);
-    const after = fmtMetric(v.residual_ccn);
-    if (before !== null && after !== null) parts.push(`CCN ${before} → ${after}`);
-    const fns = fmtMetric(v.function_count);
-    if (fns !== null) parts.push(`${fns} functions`);
-    return {
-      tone: improved ? "pass" : "fail",
-      label: improved ? "Complexity reduced" : "Complexity not reduced",
-      ...(parts.length ? { detail: parts.join(" · ") } : {}),
-    };
-  }
-
-  if (result.refactoring_type === "split_file") {
-    const improved = v.improved === true;
-    const parts: string[] = [];
-    const files = fmtMetric(v.file_count);
-    if (files !== null) parts.push(`${files} files`);
-    const maxN = fmtMetric(v.max_file_nloc);
-    if (maxN !== null) parts.push(`max ${maxN} NLOC`);
-    const dups = Array.isArray(v.duplicated_symbols) ? v.duplicated_symbols.length : 0;
-    if (dups) parts.push(`${dups} symbol${dups === 1 ? "" : "s"} duplicated`);
-    return {
-      tone: improved ? "pass" : "fail",
-      label: improved ? "Cleanly partitioned" : "Partition incomplete",
-      ...(parts.length ? { detail: parts.join(" · ") } : {}),
-    };
-  }
-
-  const improved = v.improved === true;
-  const parts: string[] = [];
-  const beforeL = fmtMetric(v.before_lcom4);
-  const afterL = fmtMetric(v.after_max_lcom4);
-  if (beforeL !== null && afterL !== null) parts.push(`LCOM4 ${beforeL} → ${afterL}`);
-  const beforeT = fmtMetric(v.before_tcc);
-  const afterT = fmtMetric(v.after_min_tcc);
-  if (beforeT !== null && afterT !== null) parts.push(`TCC ${beforeT} → ${afterT}`);
-  const classes = fmtMetric(v.class_count);
-  if (classes !== null) parts.push(`${classes} classes`);
-
-  return {
-    tone: improved ? "pass" : "fail",
-    label: improved ? "Cohesion improved" : "Cohesion not improved",
-    ...(parts.length ? { detail: parts.join(" · ") } : {}),
-  };
 }
 
 /** The concrete payoff of applying a plan, framed as wins for the "what you

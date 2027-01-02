@@ -4,9 +4,8 @@
  */
 
 import type { AgentPromptFlavor, AgentPromptResponse } from "@repowise-dev/types/agent-prompts";
-import { apiGet, apiPatch, apiPost, apiPut } from "./client";
+import { apiGet, apiPatch } from "./client";
 import type {
-  GeneratedCode,
   RefactoringOpportunityDetail,
   RefactoringOpportunityPage,
   RefactoringOpportunityStatusUpdate,
@@ -26,18 +25,6 @@ export type {
   RefactoringSummaryResponse,
   RefactoringTriageStatus,
 };
-
-/** The code-generation switch and the provider/model chat resolves (read-only). */
-export interface RefactoringSettings {
-  enabled: boolean;
-  provider: string | null;
-  model: string | null;
-}
-
-export interface GenerateCodeOverrides {
-  provider?: string;
-  model?: string;
-}
 
 export interface RefactoringTargetsParams {
   refactoringType?: string;
@@ -76,30 +63,6 @@ export async function getRefactoringPlanPrompt(
     `/api/repos/${repoId}/refactoring/${encodeURIComponent(suggestionId)}/prompt`,
     { flavor: opts.flavor },
   );
-}
-
-/** Opt-in: generate the refactored code + a diff for one plan (Phase-5 endpoint). */
-export async function generateRefactoringCode(
-  repoId: string,
-  suggestionId: string,
-  overrides: GenerateCodeOverrides = {},
-): Promise<GeneratedCode> {
-  return apiPost<GeneratedCode>(
-    `/api/repos/${repoId}/refactoring/${suggestionId}/generate-code`,
-    overrides,
-  );
-}
-
-export async function getRefactoringSettings(repoId: string): Promise<RefactoringSettings> {
-  return apiGet<RefactoringSettings>(`/api/repos/${repoId}/refactoring/settings`);
-}
-
-/** Write `refactoring.llm.enabled`, the only writable setting. */
-export async function updateRefactoringSettings(
-  repoId: string,
-  enabled: boolean,
-): Promise<RefactoringSettings> {
-  return apiPut<RefactoringSettings>(`/api/repos/${repoId}/refactoring/settings`, { enabled });
 }
 
 // ---------------------------------------------------------------------------

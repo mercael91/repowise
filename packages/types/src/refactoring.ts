@@ -336,28 +336,6 @@ export interface RefactoringTargets {
   gated?: GatedByLanguage;
 }
 
-export interface GeneratedSpan {
-  file: string;
-  line_start: number;
-  line_end: number;
-}
-
-export interface GeneratedCode {
-  suggestion_id: string | null;
-  refactoring_type: string;
-  file_path: string;
-  target_symbol: string;
-  content: string;
-  diff: string;
-  provider: string;
-  model: string;
-  cached: boolean;
-  input_tokens: number;
-  output_tokens: number;
-  validation: Record<string, unknown>;
-  spans: GeneratedSpan[];
-}
-
 /* ---------------------------------------------------------------------------
  * Composed opportunities (repowise 0.47.0).
  *

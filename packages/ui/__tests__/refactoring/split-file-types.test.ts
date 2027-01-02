@@ -2,14 +2,12 @@ import { describe, it, expect } from "vitest";
 import {
   blastCount,
   blastFiles,
-  generatedVerdict,
   planSynopsis,
   planWins,
   splitBlast,
   splitGroups,
   splitResidual,
   splitShimRequired,
-  type GeneratedCode,
   type RefactoringPlan,
 } from "../../src/refactoring/types";
 import { typeMeta, TYPE_ORDER } from "../../src/refactoring/meta";
@@ -90,30 +88,10 @@ describe("split_file plan accessors", () => {
   });
 });
 
-describe("split_file meta + self-check verdict", () => {
+describe("split_file meta", () => {
   it("has its own label, icon, and place in the legend order", () => {
     expect(typeMeta("split_file").label).toBe("Split File");
     expect(TYPE_ORDER).toContain("split_file");
-  });
-
-  it("reads a clean partition as a pass", () => {
-    const result = {
-      refactoring_type: "split_file",
-      validation: { status: "checked", file_count: 2, max_file_nloc: 120, duplicated_symbols: [], improved: true },
-    } as unknown as GeneratedCode;
-    const verdict = generatedVerdict(result);
-    expect(verdict).toMatchObject({ tone: "pass", label: "Cleanly partitioned" });
-    expect(verdict?.detail).toContain("2 files");
-  });
-
-  it("reads a duplicated symbol as a fail", () => {
-    const result = {
-      refactoring_type: "split_file",
-      validation: { status: "checked", file_count: 2, max_file_nloc: 120, duplicated_symbols: ["parse_a"], improved: false },
-    } as unknown as GeneratedCode;
-    const verdict = generatedVerdict(result);
-    expect(verdict).toMatchObject({ tone: "fail", label: "Partition incomplete" });
-    expect(verdict?.detail).toContain("1 symbol duplicated");
   });
 });
 

@@ -15,10 +15,7 @@ import { Sheet, SheetContent, SheetTitle } from "../ui/sheet";
 import { Skeleton, SkeletonRegion } from "../ui/skeleton";
 import { disambiguateBasenames, formatNumber } from "../lib/format";
 import { FilePath } from "../shared/file-path";
-import { ACTION_LINK } from "../shared/link-styles";
 import { PlanComparison } from "./plan-comparison";
-import { GenerateCodePanel } from "./generate-code-panel";
-import { RefactoringModelToggle, type RefactoringModelToggleProps } from "./refactoring-settings-card";
 import { PriorityExplanation } from "./priority-explanation";
 import { ValidationSummary } from "./validation-summary";
 import { CONFIDENCE_LABEL, EFFORT_LABEL, planBlurb, typeMeta } from "./meta";
@@ -26,7 +23,6 @@ import { blastCount, blastFiles, evidenceRows, planWins } from "./types";
 import type {
   Confidence,
   EffortBucket,
-  GeneratedCode,
   RefactoringPlan,
 } from "@repowise-dev/types/refactoring";
 
@@ -39,11 +35,6 @@ export interface RefactoringDrawerProps {
   /** Optional causal context supplied by another shared product surface. */
   contextSlot?: ReactNode;
   onAiPrompt?: ((plan: RefactoringPlan) => void) | undefined;
-  /** Opt-in LLM code generation. Omit to hide the section entirely. */
-  onGenerateCode?: ((plan: RefactoringPlan) => Promise<GeneratedCode>) | undefined;
-  settingsHref?: string | undefined;
-  /** The code-generation switch, offered in place of the action while it is off. */
-  modelSetting?: RefactoringModelToggleProps | undefined;
   fileHref?: ((path: string, line?: number | null) => string | undefined) | undefined;
 }
 
@@ -55,9 +46,6 @@ export function RefactoringDrawer({
   error,
   contextSlot,
   onAiPrompt,
-  onGenerateCode,
-  settingsHref,
-  modelSetting,
   fileHref,
 }: RefactoringDrawerProps) {
   return (
@@ -67,9 +55,6 @@ export function RefactoringDrawer({
           <DrawerBody
             plan={plan}
             onAiPrompt={onAiPrompt}
-            onGenerateCode={onGenerateCode}
-            settingsHref={settingsHref}
-            modelSetting={modelSetting}
             fileHref={fileHref}
             contextSlot={contextSlot}
           />
@@ -101,17 +86,11 @@ export function RefactoringDrawer({
 function DrawerBody({
   plan,
   onAiPrompt,
-  onGenerateCode,
-  settingsHref,
-  modelSetting,
   fileHref,
   contextSlot,
 }: {
   plan: RefactoringPlan;
   onAiPrompt?: ((plan: RefactoringPlan) => void) | undefined;
-  onGenerateCode?: ((plan: RefactoringPlan) => Promise<GeneratedCode>) | undefined;
-  settingsHref?: string | undefined;
-  modelSetting?: RefactoringModelToggleProps | undefined;
   fileHref?: ((path: string, line?: number | null) => string | undefined) | undefined;
   contextSlot?: ReactNode;
 }) {
@@ -195,29 +174,6 @@ function DrawerBody({
           </h4>
           <PlanComparison plan={plan} fileHref={fileHref} />
         </section>
-
-        {onGenerateCode ? (
-          <section>
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <h4 className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--color-text-tertiary)]">
-                Generate the code
-              </h4>
-              {settingsHref ? (
-                <a
-                  href={settingsHref}
-                  className={`text-xs ${ACTION_LINK}`}
-                >
-                  Change model
-                </a>
-              ) : null}
-            </div>
-            <GenerateCodePanel plan={plan} onGenerate={onGenerateCode} />
-          </section>
-        ) : modelSetting ? (
-          <section className="border-t border-[var(--color-border-default)] pt-4">
-            <RefactoringModelToggle {...modelSetting} />
-          </section>
-        ) : null}
 
         {wins.length > 0 ? (
           <section>

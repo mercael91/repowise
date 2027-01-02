@@ -1,11 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   extractMethodPlan,
-  generatedVerdict,
   planSynopsis,
   planWins,
   slotLabel,
-  type GeneratedCode,
   type RefactoringPlan,
 } from "../../src/refactoring/types";
 import { typeMeta, TYPE_ORDER } from "../../src/refactoring/meta";
@@ -141,46 +139,5 @@ describe("extract_method meta", () => {
   it("has a label and is in the type order", () => {
     expect(typeMeta("extract_method").label).toBe("Extract Method");
     expect(TYPE_ORDER).toContain("extract_method");
-  });
-});
-
-describe("extract_method generated verdict", () => {
-  function generated(validation: Record<string, unknown>): GeneratedCode {
-    return {
-      suggestion_id: "s1",
-      refactoring_type: "extract_method",
-      file_path: "pkg/pipeline.py",
-      target_symbol: "run_pipeline",
-      content: "",
-      diff: "",
-      provider: "mock",
-      model: "mock",
-      cached: false,
-      input_tokens: 0,
-      output_tokens: 0,
-      validation,
-      spans: [],
-    };
-  }
-
-  it("passes when the residual CCN dropped", () => {
-    const v = generatedVerdict(
-      generated({ status: "checked", original_ccn: 12, residual_ccn: 4, function_count: 2, improved: true }),
-    );
-    expect(v?.tone).toBe("pass");
-    expect(v?.label).toBe("Complexity reduced");
-    expect(v?.detail).toContain("CCN 12 → 4");
-  });
-
-  it("fails when complexity did not drop", () => {
-    const v = generatedVerdict(
-      generated({ status: "checked", original_ccn: 12, residual_ccn: 12, function_count: 1, improved: false }),
-    );
-    expect(v?.tone).toBe("fail");
-  });
-
-  it("is neutral when the self-check was skipped", () => {
-    const v = generatedVerdict(generated({ status: "skipped", reason: "no walker" }));
-    expect(v?.tone).toBe("neutral");
   });
 });

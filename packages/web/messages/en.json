@@ -1173,8 +1173,6 @@
       "providerDescription": "A model key lets this repository's documentation be written with AI. Keys are stored with the repository and used by generation from the UI or the CLI. Keys and models save when you press Save.",
       "captureTitle": "Decision capture",
       "captureDescription": "What mines architectural decisions from this repository, and whether any of it may send prose to your configured model. Capture only adds background records; nothing it mines is put in force.",
-      "refactoringTitle": "Refactoring code generation",
-      "refactoringDescription": "Opt in to turning refactoring plans into reviewable diffs with your configured model.",
       "healthTitle": "Index health",
       "healthDescription": "Per-population drift: documentation pages against page vectors, and decision records against decision vectors. A gap means search is answering from a stale set.",
       "deleteTitle": "Delete this repository",
@@ -1773,7 +1771,7 @@
     "copyFailed": "Couldn't copy",
     "advancedHints": {
       "agents": "Which MCP tools agents get in this repository.",
-      "models": "Decision capture, refactoring code generation and the docs export.",
+      "models": "Decision capture and the docs export.",
       "sync": "Index health: whether search reads the same pages and decisions the database holds."
     },
     "scope": {

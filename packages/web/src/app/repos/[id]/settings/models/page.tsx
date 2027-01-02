@@ -2,7 +2,6 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { SettingsAdvanced, SettingsRow, SettingsRows } from "@repowise-dev/ui/settings";
 import { DecisionCaptureSettingsWrapper } from "@/components/decisions/decision-capture-settings-wrapper";
-import { RefactoringSettingsSection } from "@/components/repos/refactoring-settings-section";
 import { ExportDocsRow } from "@/components/repos/operations-panel";
 import { ProviderSettingsPanel } from "@/components/settings/provider-settings-panel";
 import {
@@ -18,7 +17,7 @@ interface Props {
 
 /**
  * This repository's model, with the server default one link away. Decision
- * capture, code generation and the docs export sit under Advanced.
+ * capture and the docs export sit under Advanced.
  */
 export default async function RepoModelsSettingsPage({ params }: Props) {
   const { id } = await params;
@@ -41,9 +40,6 @@ export default async function RepoModelsSettingsPage({ params }: Props) {
       <SettingsAdvanced label={ts("advanced")} hint={ts("advancedHints.models")}>
         <SettingsBlock title={t("captureTitle")} description={t("captureDescription")}>
           <DecisionCaptureSettingsWrapper repoId={id} />
-        </SettingsBlock>
-        <SettingsBlock title={t("refactoringTitle")} description={t("refactoringDescription")}>
-          <RefactoringSettingsSection repoId={id} />
         </SettingsBlock>
         <SettingsRows className="border-t border-[var(--color-border-default)]">
           <ExportDocsRow repoId={id} />

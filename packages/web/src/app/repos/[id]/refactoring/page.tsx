@@ -49,20 +49,15 @@ import type {
 } from "@repowise-dev/types/refactoring";
 import { useRelatedWork, AiPromptModal, type PromptSource } from "@repowise-dev/ui/health";
 import {
-  generateRefactoringCode,
   getRefactoringOpportunities,
   getRefactoringOpportunity,
   getRefactoringOpportunityPrompt,
   getRefactoringPlan,
   getRefactoringPlanPrompt,
-  getRefactoringSettings,
-  updateRefactoringSettings,
   updateRefactoringOpportunityStatus,
-  type RefactoringSettings,
 } from "@/lib/api/refactoring";
 import { getFileContent } from "@/lib/api/files";
 import { getRelatedWork, relatedWorkHref } from "@/lib/api/related-work";
-import { providerSetupHref } from "@/lib/utils/page-href";
 import { VIEW_ICONS } from "@repowise-dev/ui/view-icons";
 
 // Performance plans open by id and never lead a row, so they have no tab.
@@ -215,38 +210,6 @@ export default function RefactoringPage({ params }: { params: Promise<{ id: stri
     [repoId, mutate],
   );
 
-  // Opt-in code generation (a local-`serve` capability). The action shows only
-  // when the switch is on and a model resolves; otherwise the plan drawer shows
-  // the switch, with a setup link when no model is configured. The settings
-  // call 404s on hosted backends, which hides both.
-  const { data: settings, mutate: mutateSettings } = useSWR<RefactoringSettings>(
-    `refactoring-settings:${repoId}`,
-    () => getRefactoringSettings(repoId),
-    { revalidateOnFocus: false, shouldRetryOnError: false },
-  );
-  const onGenerateCode = useMemo(
-    () =>
-      settings?.enabled && settings.provider
-        ? (plan: RefactoringPlan) => generateRefactoringCode(repoId, plan.id)
-        : undefined,
-    [settings?.enabled, settings?.provider, repoId],
-  );
-  const modelSetting = useMemo(
-    () =>
-      settings
-        ? {
-            value: settings,
-            onToggle: async (enabled: boolean) => {
-              await mutateSettings(await updateRefactoringSettings(repoId, enabled), {
-                revalidate: false,
-              });
-            },
-            setupHref: providerSetupHref(repoId),
-          }
-        : undefined,
-    [settings, mutateSettings, repoId],
-  );
-
   const facetCounts = data?.facets?.lead_type ?? {};
   const summary = data?.summary ?? null;
   const facetTotal = Object.values(facetCounts).reduce((n, c) => n + c, 0);
@@ -397,8 +360,6 @@ export default function RefactoringPage({ params }: { params: Promise<{ id: stri
         onOpenStep={(planId) => void setOpenPlanId(planId)}
         fileHref={fileHref}
         readSource={readSource}
-        onGenerateCode={onGenerateCode}
-        modelSetting={modelSetting}
         related={related?.files?.[0]}
         relatedWorkHref={toRelated}
         onNavigate={(href) => router.push(href)}
@@ -413,9 +374,6 @@ export default function RefactoringPage({ params }: { params: Promise<{ id: stri
           if (!open) void setOpenPlanId(null);
         }}
         onAiPrompt={(plan) => setPromptFor({ kind: "plan", id: plan.id, filePath: plan.file_path })}
-        onGenerateCode={onGenerateCode}
-        settingsHref={providerSetupHref(repoId)}
-        modelSetting={modelSetting}
         fileHref={fileHref}
       />
 

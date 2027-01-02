@@ -224,8 +224,9 @@ describe("OpportunityDrawer reach, verification and code", () => {
     expect(screen.getByText("d = 4")).toBeTruthy();
     expect(screen.queryByText("e = 5")).toBeNull();
     expect(readSource).toHaveBeenCalledWith("packages/core/src/big.py");
-    // Generation is off, so the diff preview says how it would be drafted.
-    expect(screen.getByText(/A diff preview is drafted by a model on request/)).toBeTruthy();
+    // The step shows its code and offers nothing that would write it.
+    expect(screen.queryByText(/diff preview|generat/i)).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 
   it("shows an extraction's slice under the helper's signature, not the whole function", async () => {
@@ -297,38 +298,7 @@ describe("OpportunityDrawer reach, verification and code", () => {
     expect(readSource).toHaveBeenCalledTimes(1);
   });
 
-  it("offers the model-drafted diff preview when the host turned generation on", () => {
-    render(
-      <OpportunityDrawer
-        detail={detail({ steps: [STEP], steps_emitted: 1, plans: [PLAN] })}
-        open
-        onOpenChange={() => {}}
-        onGenerateCode={vi.fn()}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Show the code" }));
-    expect(screen.getByRole("button", { name: /Generate code/ })).toBeTruthy();
-  });
-
-  it("shows the model toggle when modelSetting is passed and onGenerateCode is not", () => {
-    render(
-      <OpportunityDrawer
-        detail={detail({ steps: [STEP], steps_emitted: 1, plans: [PLAN] })}
-        open
-        onOpenChange={() => {}}
-        modelSetting={{
-          value: { enabled: false, provider: "anthropic", model: "claude-test" },
-          onToggle: vi.fn(),
-        }}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Show the code" }));
-    expect(screen.getByRole("switch", { name: /name helpers and draft code/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Generate code/ })).toBeNull();
-    expect(screen.queryByText(/Code generation is off here/)).toBeNull();
-  });
-
-  it("shows the code generation off sentence when neither onGenerateCode nor modelSetting is passed", () => {
+  it("offers no code to show for a step with nothing to read or name", () => {
     render(
       <OpportunityDrawer
         detail={detail({ steps: [STEP], steps_emitted: 1, plans: [PLAN] })}
@@ -336,10 +306,7 @@ describe("OpportunityDrawer reach, verification and code", () => {
         onOpenChange={() => {}}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Show the code" }));
-    expect(screen.getByText(/Code generation is off here/)).toBeTruthy();
-    expect(screen.queryByRole("switch")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Generate code/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show the code" })).toBeNull();
   });
 });
 
@@ -374,56 +341,6 @@ describe("RefactoringDrawer validation", () => {
     const toggle = screen.getByRole("button", { name: /Validation/ });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(toggle.textContent).not.toContain("guarding");
-  });
-});
-
-describe("RefactoringDrawer code generation", () => {
-  const modelSetting = {
-    value: { enabled: false, provider: "anthropic", model: "claude-test" },
-    onToggle: async () => {},
-  };
-
-  it("offers the model switch while generation is off", () => {
-    render(
-      <RefactoringDrawer plan={PLAN} open onOpenChange={() => {}} modelSetting={modelSetting} />,
-    );
-    expect(screen.getByRole("switch", { name: /name helpers and draft code/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Generate code" })).toBeNull();
-  });
-
-  it("shows the action, not the switch, once generation is on", () => {
-    render(
-      <RefactoringDrawer
-        plan={PLAN}
-        open
-        onOpenChange={() => {}}
-        modelSetting={modelSetting}
-        onGenerateCode={async () => {
-          throw new Error("not called");
-        }}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Generate code" })).toBeTruthy();
-    expect(screen.queryByRole("switch")).toBeNull();
-  });
-});
-
-describe("RefactoringDrawer with no model configured", () => {
-  it("shows the setup hint, not a generate action", () => {
-    render(
-      <RefactoringDrawer
-        plan={PLAN}
-        open
-        onOpenChange={() => {}}
-        modelSetting={{
-          value: { enabled: true, provider: null, model: null },
-          onToggle: async () => {},
-          setupHref: "/repos/r1/settings/models",
-        }}
-      />,
-    );
-    expect(screen.getByRole("link", { name: "Set one up" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Generate code" })).toBeNull();
   });
 });
 
