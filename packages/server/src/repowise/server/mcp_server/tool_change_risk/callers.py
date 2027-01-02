@@ -111,8 +111,7 @@ def _stored_ids(symbol: ChangedSymbol) -> list[str]:
     ids = [f"{symbol.path}::{symbol.symbol}"]
     if symbol.moved_from:
         path, name = symbol.moved_from
-        owner, sep, _ = symbol.symbol.rpartition("::")
-        ids.append(f"{path}::{owner}{sep}{name}")
+        ids.append(f"{path}::{symbol.origin or name}")
     elif symbol.base_path:
         ids.append(f"{symbol.base_path}::{symbol.symbol}")
     return ids

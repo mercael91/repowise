@@ -327,3 +327,56 @@ async def test_the_list_is_capped_and_the_total_is_not(engine, symbols, edited) 
     row = (await symbols(factory))["serve"]
 
     assert len(row["callers"]) == 5 and row["callers_total"] == 7
+
+
+@pytest.mark.asyncio
+async def test_a_moved_method_that_shares_its_name_is_found_under_its_class(
+    engine, symbols, repo
+) -> None:
+    body = "total = 0\n{0}for row in rows:\n{0}    total += row\n{0}return total\n"
+    twins = (
+        "class Trip:\n    def travel(self, rows):\n        " + body.format(" " * 8) + "\n\n"
+        "def travel(rows):\n    print(rows)\n    " + body.format(" " * 4)
+    )
+    pad = "".join(f"X{i} = {i}\n" for i in range(30))
+    _commit(repo, {"src/from.py": pad + twins}, "chore: seed")
+    _commit(repo, {"src/from.py": pad, "src/to.py": twins}, "refactor: move")
+    factory = await _index(
+        engine,
+        [
+            _node("src/from.py::Trip::travel", kind="method"),
+            _edge(f"{USE}::run", "src/from.py::Trip::travel"),
+        ],
+    )
+
+    rows = await symbols(factory)
+
+    assert rows["Trip::travel"]["moved_from"]["symbol"] == "Trip.travel"
+    assert rows["Trip::travel"]["callers"] == [{"symbol_id": f"{USE}::run"}]
+
+
+@pytest.mark.asyncio
+async def test_a_function_moved_into_a_class_is_not_the_method_that_stayed(
+    engine, symbols, repo
+) -> None:
+    loop = "{0}total = 0\n{0}for row in self:\n{0}    total += row\n{0}return total\n"
+    stays = "class Trip:\n    def travel(self):\n        return sorted(self.rows)[0]\n"
+    pad = "".join(f"X{i} = {i}\n" for i in range(30))
+    function = "\n\ndef travel(self):\n" + loop.format(" " * 4)
+    method = "class Trip:\n    def travel(self):\n" + loop.format(" " * 8)
+    _commit(repo, {"src/from.py": pad + stays + function}, "chore: seed")
+    _commit(repo, {"src/from.py": pad + stays, "src/to.py": method}, "refactor: move")
+    factory = await _index(
+        engine,
+        [
+            _node("src/from.py::Trip::travel", kind="method"),
+            _node("src/from.py::travel"),
+            _edge(f"{USE}::go", "src/from.py::Trip::travel"),
+            _edge(f"{USE}::run", "src/from.py::travel"),
+        ],
+    )
+
+    rows = await symbols(factory)
+
+    assert rows["Trip::travel"]["change"] == "moved"
+    assert rows["Trip::travel"]["callers"] == [{"symbol_id": f"{USE}::run"}]

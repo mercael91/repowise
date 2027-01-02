@@ -91,8 +91,9 @@ class ChangedSymbol:
 
     *path* and the line span are on the head side, or on the base side for a
     ``deleted`` symbol. *symbol* is the in-file identity (``Class::method``);
-    *moved_from* is ``(path, name)`` with the bare name the move map pairs on,
-    *base_path* the file's name before the change when it renamed the file.
+    *moved_from* is ``(path, name)`` as the move map keys it (``Class.name`` where
+    its file holds the bare name twice) and *origin* its in-file identity there.
+    *base_path* is the file's name before the change when it renamed the file.
     """
 
     path: str
@@ -103,6 +104,7 @@ class ChangedSymbol:
     end_line: int
     moved_from: tuple[str, str] | None = None
     base_path: str | None = None
+    origin: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -157,6 +157,24 @@ def test_a_move_out_of_a_kept_file_is_a_move_not_a_deletion(make_repo):
 # -- the (path, name) set that ties a finding to an edited symbol -----------
 
 
+def test_a_method_and_a_function_of_one_name_move_together(make_repo):
+    repo = make_repo()
+    method = "    def travel(self):\n        return self.start + 1\n"
+    twins = "class Trip:\n" + method + "\n\n" + MOVED
+    calm = "def calm():\n    return 0\n"
+    repo.commit("base", {"tool.py": TOOL + "\n\n" + twins, "other.py": calm})
+    repo.commit("head", {"tool.py": TOOL, "other.py": calm + "\n\n" + twins})
+
+    delta = compare(repo)
+
+    assert set(rows(delta).values()) == {"moved"}
+    assert {r.moved_from for r in delta.changed_symbols} == {
+        ("tool.py", "Trip"),
+        ("tool.py", "Trip.travel"),
+        ("tool.py", "travel"),
+    }
+
+
 def _sym(name, start, end, parent=None):
     from repowise.core.ingestion.models import Symbol
 

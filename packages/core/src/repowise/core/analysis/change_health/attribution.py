@@ -16,7 +16,7 @@ from ...symbol_spans import innermost, symbols_overlapping
 from ..changed_lines import line_ranges
 from ..health import HealthFindingData
 from .models import ATTRIBUTION_CONFIDENCE, AttributionBasis, ChangedSymbol, SymbolChange
-from .moves import MoveMap, SymbolKey, is_body_symbol
+from .moves import MoveMap, SymbolKey, is_body_symbol, symbol_key
 from .sources import FileChange
 
 
@@ -155,7 +155,6 @@ def changed_symbols(
     which case it is ``moved`` and reported once, at head. An edit is charged
     to the innermost symbol it touched, not to every enclosing one.
     """
-    origins = set(moves.by_new.values())
     out: list[ChangedSymbol] = []
     for change in changes:
         base = _held(base_symbols, change.base_path)
@@ -170,8 +169,14 @@ def changed_symbols(
             for s in cut
             if change.base_path
             and _local_id(s) not in head_ids
-            and (change.base_path, s.name) not in origins
+            and symbol_key(change.base_path, s, moves.old_spans) is None
         ]
+    origins = {
+        symbol_key(path, s, moves.old_spans): _local_id(s)
+        for path, symbols in base_symbols.items()
+        for s in symbols
+    }
+    out = [replace(r, origin=origins.get(r.moved_from)) if r.moved_from else r for r in out]
     out.sort(key=lambda r: (r.path, r.start_line, r.end_line, r.symbol))
     return out
 
@@ -221,9 +226,9 @@ def _head_kind(
     path: str, symbol: Symbol, base_ids: set[str] | None, moves: MoveMap
 ) -> tuple[SymbolChange, SymbolKey | None]:
     """``moved`` with its origin, ``added`` when *base_ids* lacks it, else ``edited``."""
-    origin = moves.origin_of(path, symbol.name)
-    if origin is not None:
-        return "moved", origin
+    key = symbol_key(path, symbol, moves.new_spans)
+    if key is not None:
+        return "moved", moves.by_new[key]
     if base_ids is not None and _local_id(symbol) not in base_ids:
         return "added", None
     return "edited", None

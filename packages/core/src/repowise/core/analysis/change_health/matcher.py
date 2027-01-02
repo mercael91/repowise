@@ -110,8 +110,10 @@ class FindingMatcher:
         candidates = []
         origins: dict[int, SymbolKey] = {}
         for mi, m in enumerate(result.matched):
+            if m.base is not None:
+                continue
             new = self.moves.locate(m.head.file_path, m.head.function_name, m.head.line_start)
-            if m.base is None and new is not None:
+            if new is not None:
                 origins[mi] = old = self.moves.by_new[new]
                 candidates += [
                     (self._move_distance(b, m.head, new, old), mi, bi)
@@ -132,7 +134,7 @@ class FindingMatcher:
             return False
         if base.file_path != old[0]:
             return False
-        if base.function_name == old[1]:
+        if self.moves.owns(old, base.function_name, base.line_start):
             return True
         # An unnamed marker on either side is placed by its line instead.
         named_both = bool(base.function_name and head.function_name)
