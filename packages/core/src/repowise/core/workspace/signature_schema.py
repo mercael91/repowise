@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from repowise.core.ingestion.return_types import parameter_list_start
 from repowise.core.workspace.contract_schema import ContractSchema, SchemaField
 
 if TYPE_CHECKING:
@@ -164,7 +165,7 @@ def _split_parameters(signature: str, grammar: _Grammar) -> list[str] | None:
     are the two ways a naive split silently invents fields. An unbalanced list
     (a truncated signature) returns ``None`` rather than a shortened one.
     """
-    start = signature.find("(")
+    start = parameter_list_start(signature)
     if start < 0:
         return None
 

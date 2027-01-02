@@ -140,6 +140,7 @@ def test_a_wrapped_go_handler(tmp_path: Path) -> None:
         "timed(loadContext)",
         "timed(Aliased)",
         "wrap(Answer).Handle",  # what is called last is not read
+        "wrap(Check)",  # the request is in its type bound, not in what it takes
     ],
 )
 def test_a_go_function_that_is_no_handler(tmp_path: Path, handler: str) -> None:
@@ -150,6 +151,7 @@ def test_a_go_function_that_is_no_handler(tmp_path: Path, handler: str) -> None:
         "var Users = http.HandlerFunc(nil)\n\n"
         'var Index = serve("index.html")\n\nvar (\n\tPage = serve("page.html")\n)\n\n'
         "func Answer(w http.ResponseWriter, r *http.Request) error { return nil }\n\n"
+        "func Check[T interface{ Read(*http.Request) }](v T) error { return nil }\n\n"
         "func HasRole() func(*http.Request) bool { return nil }\n\n"
         "func isAdmin(r *http.Request) bool { return true }\n\n"
         'func currentUser(r *http.Request) string { return "" }\n\n'

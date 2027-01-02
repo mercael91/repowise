@@ -465,6 +465,23 @@ def test_apex_parameter_and_bound_names():
     assert bound_names(sig, "apex") == {"name", "ids"}
 
 
+@pytest.mark.parametrize(
+    ("sig", "lang", "expected"),
+    [
+        # A bound inside the type-parameter list holds ``(``.
+        (
+            "function cb<T extends (...args: any[]) => any>(fn: T, ms: number) -> void",
+            "typescript",
+            ["fn", "ms"],
+        ),
+        ("fn apply<F: Fn(i32) -> i32>(f: F, x: i32) -> Vec<u8>", "rust", ["f", "x"]),
+        ("function G[T interface{ M(a int) int }](a T, b int) -> T", "go", ["a", "b"]),
+    ],
+)
+def test_type_parameter_bounds_do_not_open_the_parameter_list(sig, lang, expected):
+    assert parameter_names(sig, lang) == (None, expected)
+
+
 def test_go_any_is_the_empty_interface():
     same = _effect(
         "func (b *ByteSize) UnmarshalYAML(unmarshal func(interface{}) error) error",

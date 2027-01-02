@@ -25,6 +25,7 @@ from repowise.core.ingestion.framework_routes_js import (
     resolve_module,
 )
 from repowise.core.ingestion.js_exports import DEFAULT, JsExports, JsScopes, Ref, js_exports
+from repowise.core.ingestion.return_types import parameter_list_start
 from repowise.core.ingestion.source_mask import mask_source
 from repowise.core.workspace.origins import HANDLER_WRAPS_KEY
 
@@ -185,7 +186,8 @@ class RouteHandlers:
             takes, _, returns = signature.partition(" -> ")
             if made:
                 return bool(_GO_HANDLER_RE.match(returns.strip()))
-            taken = takes[takes.find("(") :]  # not the function's own name (``withCtx``)
+            # Not the function's own name (``withCtx``) or the bounds of its type parameters.
+            taken = takes[parameter_list_start(takes) :]
             return bool(_GO_REQUEST_RE.search(taken) and _GO_ANSWER_RE.match(returns))
         body = self._js.body(symbol)
         looks = _RETURNS_RE.search(body) if made else _NODE_REQUEST_RE.match(body)

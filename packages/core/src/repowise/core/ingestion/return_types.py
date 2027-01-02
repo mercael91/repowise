@@ -20,7 +20,7 @@ def declared_return_type(signature: str) -> str | None:
     """
 
     opened = parameter_list_start(signature)
-    arrow = signature.find(" -> ")
+    arrow = signature.find(" -> ", _after_type_parameters(signature))
     if 0 <= opened < arrow:
         depth = 0
         for index in range(opened, len(signature)):
@@ -32,25 +32,63 @@ def declared_return_type(signature: str) -> str | None:
     return value or None
 
 
+_TYPE_PARAMETER_CLOSERS = {"<": ">", "[": "]"}
+#: C++ ``operator<(``, ``operator<<(`` and ``operator<=>(``: the ``<`` opens no list.
+_LESS_OPERATOR = re.compile(r"operator<[<=>]*\s*\(")
+#: A quoted bracket in a bound (``{ op: ">" }``). A single quote may open a Rust
+#: lifetime, which is a word, so only one with no word in it is a string here.
+_QUOTED = re.compile(r"\"[^\"]*\"|`[^`]*`|'[^'\w]*'")
+
+
+def _after_type_parameters(signature: str, start: int = 0) -> int:
+    """The index past the bracketed lists that sit before the parameter list.
+
+    Python and Go write type parameters as ``[T]``, TypeScript and Rust as ``<T>``.
+    A bound inside them can hold parentheses or an arrow
+    (``fn apply<F: Fn(i32) -> i32>(f: F)``). An arrow outside them starts the return
+    type, whose own brackets (a Dart getter's ``names -> List<String>``) are no
+    type parameters.
+    """
+    index = start
+    while index < len(signature) and signature[index] != "(":
+        if signature.startswith(" -> ", index):
+            return start
+        if _LESS_OPERATOR.match(signature, index):
+            return start
+        if signature[index] in _TYPE_PARAMETER_CLOSERS:
+            end = _matching_closer(signature, index)
+            if end is None:
+                return start
+            start = index = end
+        index += 1
+    return start
+
+
+def _matching_closer(signature: str, opened: int) -> int | None:
+    """The index of the bracket that closes the ``<`` or ``[`` at *opened*."""
+    closer = _TYPE_PARAMETER_CLOSERS[signature[opened]]
+    depth = 0
+    previous = ""
+    signature = _QUOTED.sub(lambda found: " " * len(found[0]), signature)
+    for index in range(opened, len(signature)):
+        char = signature[index]
+        arrow = char == ">" and previous in ("-", "=")
+        previous = char
+        if char == signature[opened]:
+            depth += 1
+        elif char == closer and not arrow:
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
+
+
 _PAIRS = {"(": ")", "[": "]", "{": "}", "<": ">"}
 
 
 def parameter_list_start(signature: str, search_from: int = 0) -> int:
-    """Index of the ``(`` that opens the parameter list, -1 when there is none.
-
-    A PEP 695 type parameter list sits before it and can hold a parenthesized
-    constraint tuple (``def first[T: (int, str)](items)``), so brackets that
-    open before the first ``(`` are skipped.
-    """
-    start = signature.find("(", search_from)
-    bracket = signature.find("[", search_from)
-    if 0 <= bracket < start:
-        depth = 0
-        for index in range(bracket, len(signature)):
-            depth += {"[": 1, "]": -1}.get(signature[index], 0)
-            if depth == 0:
-                return signature.find("(", index)
-    return start
+    """Index of the ``(`` that opens the parameter list, -1 when there is none."""
+    return signature.find("(", _after_type_parameters(signature, search_from))
 
 
 def signature_parameters(signature: str) -> list[str] | None:

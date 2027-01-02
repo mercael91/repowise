@@ -71,6 +71,12 @@ class TestParameterGrammars:
             ("cursor", "string | null", False),
         ]
 
+    def test_a_bound_of_a_type_parameter_is_no_field(self):
+        assert _fields(
+            "function h<T extends (x: number) => string>(id: T, limit: number) -> void",
+            "typescript",
+        ) == [("id", "T", True), ("limit", "number", True)]
+
     def test_an_unlisted_language_yields_nothing_rather_than_a_guess(self):
         # Java's stored signature carries no parameter list at all.
         assert _fields("getReports -> List<String>", "java") is None
