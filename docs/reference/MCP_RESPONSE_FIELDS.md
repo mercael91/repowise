@@ -441,7 +441,6 @@ In workspace mode the directive adds `will_break_consumers`, `missing_cross_repo
 |-------|---------|
 | `directive` | `status` (`review_required`, `review_recommended`, `clear_in_analyzed_scope`, `unknown`): the verdict. Plus headline, reasons, next actions |
 | `health_delta` | What the change newly made worse. See [health_delta](#health_delta) |
-| `new_duplication` | Only when the change adds clones of existing code: up to 5 `pairs` (`new_file`, `new_lines`, `existing_file`, `existing_lines`, `shared_lines`), `pairs_total`. Never changes the verdict |
 | `risk_percentile` | Diff size and spread against recent commits. Size, not a verdict |
 | `diff_shape` | One sentence on size and spread |
 | `is_fix` | Only when the change is a bug fix. A range carries `contains_fix` instead |

@@ -321,7 +321,7 @@ Reviews a commit, a range, or uncommitted work by comparing the two revisions di
 
 `include_paths` and `exclude_patterns` scope the score and per-file blocks. `impacted_tests` always covers the whole change.
 
-**Returns** `directive.status` (the verdict), `health_delta`, `impacted_tests`, `patch_coverage`, `fix_history`, `diff_shape` ([fields](../reference/MCP_RESPONSE_FIELDS.md#get_change_risk)). When the change pastes code that already exists elsewhere, `new_duplication` names up to 5 matching ranges to reuse instead. It never changes the verdict.
+**Returns** `directive.status` (the verdict), `health_delta`, `impacted_tests`, `patch_coverage`, `fix_history`, `diff_shape` ([fields](../reference/MCP_RESPONSE_FIELDS.md#get_change_risk)).
 
 ```
 get_change_risk()

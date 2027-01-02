@@ -189,7 +189,14 @@ def _compare_health(
     try:
         return _pkg._delta_service(repo_path).compare(
             DeltaRequest(
-                repo_path, revspec, extensions, exclude_patterns, include_paths, dependents
+                repo_path,
+                revspec,
+                extensions,
+                exclude_patterns,
+                include_paths,
+                dependents,
+                # The reply does not show copied code, so the clone index is not read.
+                find_clones=False,
             )
         )
     except Exception as exc:

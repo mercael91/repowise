@@ -325,7 +325,7 @@ def test_a_change_with_no_added_lines_in_a_function_reports_none(make_repo):
     assert dup.pairs_total == 0
 
 
-# -- the wire shape ---------------------------------------------------------
+# -- the reply, and empty answers ---------------------------------------------------------
 
 
 def _change_risk_payload(repo: Repo, monkeypatch) -> dict:
@@ -343,27 +343,23 @@ def _change_risk_payload(repo: Repo, monkeypatch) -> dict:
     return asyncio.run(module.get_change_risk("HEAD", baseline=0))
 
 
-def test_the_block_is_a_sibling_of_health_delta_not_part_of_it(make_repo, monkeypatch):
+def test_change_risk_says_nothing_about_copied_code(make_repo, monkeypatch):
     repo = make_repo()
     _seed_with_index(
         repo,
         {_ORIGINAL: python_helper("load_env"), _OTHER: python_complex("other", 3)},
     )
     repo.commit("copy", {_COPY: python_helper("read_env")})
+    assert compare(repo).new_duplication.pairs
 
     result = _change_risk_payload(repo, monkeypatch)
 
-    assert list(result)[:3] == ["directive", "health_delta", "new_duplication"]
-    block = result["new_duplication"]
-    assert block["status"] == "available"
-    assert block["pairs_total"] == 1
-    assert block["pairs"][0]["new_file"] == _COPY
-    assert block["pairs"][0]["existing_file"] == _ORIGINAL
-    assert "new_duplication" not in result["health_delta"]
+    assert list(result)[:2] == ["directive", "health_delta"]
+    assert "new_duplication" not in result
+    assert _ORIGINAL not in str(result)
 
 
-def test_an_empty_available_block_is_left_out_of_the_payload(make_repo, monkeypatch):
-    """Default responses never grow: no pairs and a working index add no key."""
+def test_a_change_without_copies_is_an_empty_available_answer(make_repo):
     repo = make_repo()
     _seed_with_index(
         repo,
@@ -382,13 +378,8 @@ def test_an_empty_available_block_is_left_out_of_the_payload(make_repo, monkeypa
     assert dup.status == "available"
     assert dup.pairs == ()
 
-    result = _change_risk_payload(repo, monkeypatch)
 
-    assert "new_duplication" not in result
-
-
-def test_an_unavailable_block_is_left_out_of_the_payload(make_repo, monkeypatch):
-    """No clone index: the block is unavailable, and the payload carries no key."""
+def test_without_a_clone_index_the_answer_is_unavailable(make_repo):
     repo = make_repo()
     repo.commit("seed", {"app.py": python_complex("stable", 1)})
     repo.commit("add", {"app.py": python_complex("stable", 1) + python_complex("tangle", 14)})
@@ -396,10 +387,6 @@ def test_an_unavailable_block_is_left_out_of_the_payload(make_repo, monkeypatch)
     dup = compare(repo).new_duplication
     assert dup is not None
     assert dup.status == "unavailable"
-
-    result = _change_risk_payload(repo, monkeypatch)
-
-    assert "new_duplication" not in result
 
 
 def test_a_comparison_without_the_clone_search_differs_in_nothing_else(make_repo):
