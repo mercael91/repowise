@@ -650,10 +650,10 @@ def _rust_token_receiver(joint: Node) -> str | None:
 
 
 #: The languages whose member calls keep a name that is a builtin's too.
-_OWN_METHODS = frozenset({"perl", "python", "typescript", "javascript"})
+_OWN_METHODS = frozenset({"perl", "python", "typescript", "javascript", "go"})
 #: The languages that keep a call on something without a name (``list[0].m()``), which
 #: their engine types.
-_KEEPS_UNNAMED = frozenset({"typescript", "javascript"})
+_KEEPS_UNNAMED = frozenset({"typescript", "javascript", "go"})
 
 
 #: The one-word types of C++, whose names nothing else can have.

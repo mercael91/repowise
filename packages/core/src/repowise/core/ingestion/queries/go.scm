@@ -152,6 +152,17 @@
   arguments: (argument_list) @call.arguments
 ) @call.site
 
+; Call on a value without a name: x.(T).Method(), (&T{}).Method(), T{}.Method()
+(call_expression
+  function: (selector_expression
+    operand: [
+      (type_assertion_expression) (parenthesized_expression) (composite_literal)
+    ] @call.object
+    field: (field_identifier) @call.target
+  )
+  arguments: (argument_list) @call.arguments
+) @call.site
+
 ; Qualified function value passed as call argument: f(pkg.Handler, ...)
 ; Rescues functions used as first-class values — passed as callbacks, middleware,
 ; or handlers rather than called directly. A reference and not a call: nothing

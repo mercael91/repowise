@@ -398,11 +398,7 @@ _GO_CALLER = (
 
 
 def test_go_chain_on_an_external_return_type_refuses_the_bare_name(tmp_path: Path) -> None:
-    """`logging.Error().Err(e)` calls zerolog's `Err`, not the package's own `Err`.
-
-    The imported package declares an unrelated `Err` function, which the
-    import-scoped bare-name tier used to bind the chained call to.
-    """
+    """`logging.Error().Err(e)` calls zerolog's `Err`, not the package's own `Err`."""
     parsed = _go_packages(
         tmp_path,
         {
@@ -418,17 +414,8 @@ def test_go_chain_on_an_external_return_type_refuses_the_bare_name(tmp_path: Pat
     assert call.receiver_call.receiver_name == "logging"
     imports = {"cmd/run.go": {"logging/log.go"}}
 
-    before = CallResolver(
-        parsed, imports, repo_path=str(tmp_path), return_type_chain_languages=frozenset()
-    ).resolve_file("cmd/run.go", [call])
-    after = CallResolver(parsed, imports, repo_path=str(tmp_path)).resolve_file(
-        "cmd/run.go", [call]
-    )
-
-    # Without the lane only the inner call is known: a repo function, which may
-    # hand back a package, so the bare name stays.
-    assert [edge.callee_id for edge in before] == ["logging/log.go::Err"]
-    assert after == []
+    resolver = CallResolver(parsed, imports, repo_path=str(tmp_path))
+    assert resolver.resolve_file("cmd/run.go", [call]) == []
 
 
 _GO_ENGINE = (
@@ -504,7 +491,7 @@ def test_go_chain_on_a_repository_return_type_binds_its_method(tmp_path: Path) -
 
     assert len(resolved) == 1
     assert resolved[0].callee_id == "logging/log.go::Event::Err"
-    assert resolved[0].origin.startswith("return_type_")
+    assert resolved[0].origin == "type_engine"
 
 
 def test_go_external_return_type_does_not_bind_a_same_named_repo_type(tmp_path: Path) -> None:

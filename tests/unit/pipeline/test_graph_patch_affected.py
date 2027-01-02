@@ -289,7 +289,7 @@ def test_a_body_edit_that_retypes_a_field_reaches_its_chained_callers(
 
 _GO_VARIANTS = {
     "go.mod": "module example.com/x\n\ngo 1.21\n",
-    "ping_linux.go": "package x\n\nfunc Ping() {}\n",
+    "ping_arm64.go": "package x\n\nfunc Ping() {}\n",
     "ping.go": "//go:build windows\n\npackage x\n\nfunc Ping() {}\n",
     "table_linux.go": "package x\n\nfunc Table() {\n\tPing()\n}\n",
     "other.go": "package x\n\nfunc Other() {}\n",
@@ -306,8 +306,8 @@ _GO_METHODS = {
 @pytest.mark.parametrize(
     ("files", "path", "tag", "gained"),
     [
-        # ``Table`` is built for Linux only, so it can now reach either ``Ping``.
-        pytest.param(_GO_VARIANTS, "ping.go", "!darwin", ("table_linux.go::Table", "ping.go::Ping"), id="call"),
+        # ``Table`` is built for Linux only, and that ``ping.go`` was for Windows.
+        pytest.param(_GO_VARIANTS, "ping.go", "linux && !arm64", ("table_linux.go::Table", "ping.go::Ping"), id="call"),
         # One build now holds both methods, so a call to ``Store.Put`` can run ``Disk.Put``.
         pytest.param(_GO_METHODS, "put.go", "linux", ("store.go::Store::Put", "put.go::Disk::Put"), id="interface"),
     ],

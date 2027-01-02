@@ -39,6 +39,8 @@ _WORD = re.compile(r"[\w$]+")
 _JS_CONSTRUCTOR_LANGUAGES = frozenset({"typescript", "javascript"})
 
 _INCLUDE_LANGUAGES = frozenset({"c", "cpp"})
+#: Where the type of a method may be declared in another file than the method.
+_METHODS_APART = _INCLUDE_LANGUAGES | {"go"}
 #: The languages whose headers Swift can be handed.
 _HEADER_LANGUAGES = _INCLUDE_LANGUAGES | {"objectivec"}
 _HEADERS = (".h", ".hh", ".hpp")
@@ -127,8 +129,8 @@ def _value_members(parsed: Any | None) -> set[tuple[str, str]]:
     whose typed reads are kept is reached through its reads. The names (``default``,
     ``get``) stand in most files.
     """
-    # The class of a C++ function defined outside it is in another file, and no such object.
-    if parsed is None or parsed.file_info.language not in READS_KEPT - _INCLUDE_LANGUAGES:
+    # There an owner that is no symbol of the file is a type, and no such object.
+    if parsed is None or parsed.file_info.language not in READS_KEPT - _METHODS_APART:
         return set()
     kinds: dict[str, set[str]] = defaultdict(set)
     for sym in parsed.symbols:

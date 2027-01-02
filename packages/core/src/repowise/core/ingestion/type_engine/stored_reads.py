@@ -9,19 +9,20 @@ other changes. A row is right only for the import targets it was made with.
 from __future__ import annotations
 
 import pickle
+import posixpath
 import zlib
 from array import array
 from collections.abc import Collection, Mapping
 from typing import Any
 
-from .facts import Header, Member
-from .index import Index, head
+from .facts import Header, Member, TypeDecl
+from .index import Index, TypeInfo, head
 from .reads import Key, ReadLog
 
 #: The languages rows are kept for: those with an engine whose changed declarations an
 #: update patches around. One that logs more kinds of keys (C#'s "ns" and
 #: "project") needs them in :func:`changed_keys` first.
-READS_KEPT = frozenset({"python", "typescript", "javascript", "rust", "cpp"})
+READS_KEPT = frozenset({"python", "typescript", "javascript", "rust", "cpp", "go"})
 
 #: Per file, each key once. Tuples, as a set takes three times the memory of one, or more.
 Rows = Mapping[str, tuple[Key, ...]]
@@ -55,6 +56,28 @@ def _bare(member: Member) -> Member:
     return member._replace(line=0, body=None if member.body is None else 0)
 
 
+def _go_package(header: Header) -> TypeDecl | None:
+    return next((decl for decl in header.types if decl.kind == "package"), None)
+
+
+def _head(header: Header) -> tuple[str, ...] | None:
+    """The package clause of a Go file and what says which builds hold it."""
+    package = _go_package(header)
+    if package is None:
+        return None
+    return (*package.mods, *("cgo" for one in header.members if one.value == ("import", "C")))
+
+
+def _home(path: str, package: TypeDecl | None) -> str:
+    """The files of a Go package are one home, any other file is its own."""
+    return path if package is None else f"{posixpath.dirname(path)}#{package.mods[0]}"
+
+
+def _types_of(index: Index) -> list[TypeInfo]:
+    """The types *index* holds, without what only groups the members of a Go package."""
+    return [info for info in index.types.values() if info.kind not in ("package", "part")]
+
+
 def _declared(path: str, header: Header | None) -> dict[Key, list[Any]]:
     """What *path* declares, under the keys a reader asks for it with."""
     out: dict[Key, list[Any]] = {}
@@ -62,8 +85,11 @@ def _declared(path: str, header: Header | None) -> dict[Key, list[Any]]:
         return out
     # An index of this one file names its types and members as the engine's does.
     index = Index(None, ReadLog())  # type: ignore[arg-type]
-    members = index.add_file(path, header, path)
-    for info in index.types.values():
+    package = _go_package(header)
+    if package is not None:
+        out["scope", path] = [package.mods, [_bare(held) for held in header.members]]
+    members = index.add_file(path, header, _home(path, package))
+    for info in _types_of(index):
         out.setdefault(("type", info.name), []).append(
             (info.key, [f.decl._replace(line=0, members=()) for f in info.fragments])
         )
@@ -98,6 +124,8 @@ def changed_keys(path: str, before: Header | None, after: Header | None) -> set[
     do (``("reach", path)``) shows only once the graph is built."""
     old, new = _declared(path, before), _declared(path, after)
     changed = {key for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
+    if before is not None and after is not None and _head(before) != _head(after):
+        changed = {*old, *new}  # in other builds, or in none
     if before is None or after is None:
         # Whether the repo has that file, and a folder around it.
         parts = path.split("/")

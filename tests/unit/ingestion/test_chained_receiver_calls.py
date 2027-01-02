@@ -749,7 +749,7 @@ class TestGoChainedFieldCalls:
     """Go names its receiver, so the head is a parameter; each hop a struct field."""
 
     def _edges(self, tmp_path: Path, body: str) -> list[tuple[str, str, float, str]]:
-        return _chained(_edges(tmp_path, {"cmd/command.go": ("go", _GO_COMMAND + body)}))
+        return _ts_methods(_edges(tmp_path, {"cmd/command.go": ("go", _GO_COMMAND + body)}))
 
     def test_a_field_types_the_chain(self, tmp_path: Path) -> None:
         body = "func (c *Command) Run() {\n\tc.Cmd.DiffFilesCh()\n}\n"
@@ -758,7 +758,7 @@ class TestGoChainedFieldCalls:
                 "cmd/command.go::Command::Run",
                 "cmd/command.go::GitCmd::DiffFilesCh",
                 0.93,
-                "receiver_chain_same_file",
+                "type_engine",
             )
         ]
 
@@ -794,11 +794,11 @@ class TestGoChainedFieldCalls:
                 "func (c *Command) Run() {\n\tc.Cmd.DiffFilesCh()\n}\n",
             ),
         }
-        assert [(e[0], e[1], e[3]) for e in _chained(_edges(tmp_path, files))] == [
+        assert [(e[0], e[1], e[3]) for e in _ts_methods(_edges(tmp_path, files))] == [
             (
                 "cmd/command.go::Command::Run",
                 "cmd/git.go::GitCmd::DiffFilesCh",
-                "receiver_chain_import",
+                "type_engine",
             )
         ]
 
@@ -827,7 +827,7 @@ class TestGoChainedFieldCalls:
             "package cmd\n\ntype Command struct {\n\tCmd *GitCmd\n}\n\n"
             "func (c *Command) Run() {\n\tc.Cmd.DiffFilesCh()\n}\n",
         )
-        assert _chained(_edges(tmp_path, files)) == []
+        assert _ts_methods(_edges(tmp_path, files)) == []
 
     def test_a_package_qualified_field_type_is_not_the_local_type(self, tmp_path: Path) -> None:
         """``fd *sftp.File`` wraps a foreign ``File``; its ``Write`` is not this file's."""
@@ -837,7 +837,7 @@ class TestGoChainedFieldCalls:
             "func (f *File) Write(b []byte) {}\n\n"
             "func (f *File) WriteString(s string) {\n\tf.fd.Write([]byte(s))\n}\n"
         )
-        assert _chained(_edges(tmp_path, {"sftpfs/file.go": ("go", source)})) == []
+        assert _ts_methods(_edges(tmp_path, {"sftpfs/file.go": ("go", source)})) == []
 
 
 class TestCsChainedFieldCalls:

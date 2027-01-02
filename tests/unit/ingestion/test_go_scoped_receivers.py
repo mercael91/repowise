@@ -41,6 +41,10 @@ def targets(tmp_path, body):
         ("func Process(x any) { t, _ := x.(*Task); t.Run() }", "Task::Run"),
         ("func Process(t Task) { other := t; other.Run() }", "Task::Run"),
         ("func Process() { _, t := Load(); t.Run() }", "Task::Run"),
+        (
+            "func Process() { type Task = Peer; f := func(q []Task) { q[0].Run() }; f(nil) }",
+            "Peer::Run",
+        ),
         ("func (t Task) Process(child *Task) { child.Process(&t) }", "Task::Process"),
     ],
 )
@@ -66,7 +70,6 @@ def test_type_switch_is_scoped_by_case(tmp_path):
         "func Process(q []unknown) { q[0].Run() }",
         "func Process() { t,_ := Load(); t.Run() }",
         "func Process[Task any](q []Task) { q[0].Run() }",
-        "func Process() { type Task = Peer; f := func(q []Task) { q[0].Run() }; f(nil) }",
     ],
 )
 def test_unproven_receiver(tmp_path, body):

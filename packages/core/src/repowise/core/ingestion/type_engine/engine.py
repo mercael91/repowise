@@ -122,12 +122,16 @@ class TypeEngine:
         found: dict[SiteKey, Answer] = {}
         for member in self._members[path]:
             body = bodies[member.decl.body or 0]
-            try:
-                answers = self.index.lang.reader(self.index, member).walk(body)
-            except Exception as exc:
-                # One body that breaks a rule costs its own calls, not the file's.
-                log.warning("type_engine_body_failed", member=member.id, error=repr(exc))
-                answers = dict.fromkeys(range(len(body.sites)), Answer(unknown="error"))
+            answers = self._read_body(member, body)
             for site, (start, _line) in enumerate(body.sites):
                 found[start] = answers[site]
         return found
+
+    def _read_body(self, member: MemberInfo, body: Body) -> dict[int, Answer]:
+        """What each site of *body* runs."""
+        try:
+            return self.index.lang.reader(self.index, member).walk(body)
+        except Exception as exc:
+            # One body that breaks a rule costs its own calls, not the file's.
+            log.warning("type_engine_body_failed", member=member.id, error=repr(exc))
+            return dict.fromkeys(range(len(body.sites)), Answer(unknown="error"))

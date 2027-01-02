@@ -91,13 +91,6 @@ _CASES: dict[str, tuple[dict[str, str], Edits]] = {
             "extra.go": ("func Ping", "type Outer struct{ Item *Bar }\n\nfunc Ping"),
         },
     ),
-    "type of the same name in a second package": (
-        {
-            "list.go": "package x\n\ntype List []*Foo\n",
-            "each.go": "package x\n\nfunc Each(l List) {\n\tfor _, one := range l {\n\t\tone.Run()\n\t}\n}\n",
-        },
-        {"other/foo.go": "package other\n\ntype Foo struct{}\n\nfunc (f *Foo) Run() {}\n"},
-    ),
     "same name in the package": ({}, {"child.go": ("type Grand", "func Ping() {}\n\ntype Grand")}),
     "file added": ({}, {"util/more.go": "package util\n\nfunc More() {}\n"}),
     "file removed": ({}, {"extra.go": None}),
@@ -186,10 +179,6 @@ _CASES: dict[str, tuple[dict[str, str], Edits]] = {
         },
         {"lib/lib.go": ("package old", "package lib")},
     ),
-    "external test package appears": (
-        {},
-        {"util/util_test.go": "package util_test\n\nfunc check() {}\n"},
-    ),
     "aliased import": (
         {
             "call.go": 'package x\n\nimport u "example.com/x/util"\n\nfunc Call() {\n\tu.Clean()\n}\n'
@@ -263,13 +252,13 @@ _CASES: dict[str, tuple[dict[str, str], Edits]] = {
             "node_a.go": "//go:build linux\n\npackage x\n\ntype Node struct{ Leaf *Foo }\n",
             "node_b.go": "//go:build windows\n\npackage x\n\ntype Knot struct{ Leaf *Bar }\n",
             "tree.go": "package x\n\ntype Tree struct{ Top *Node }\n",
-            "walk.go": "package x\n\nfunc Walk(t *Tree) {\n\tt.Top.Leaf.Run()\n}\n",
+            "walk_windows.go": "package x\n\nfunc Walk(t *Tree) {\n\tt.Top.Leaf.Run()\n}\n",
         },
         {"node_b.go": ("type Knot", "type Node")},
     ),
     "function becomes a variable": (
         {},
-        {"make.go": ("func Make() *Foo { return nil }", "var Make = func() *Foo { return nil }")},
+        {"make.go": ("func Make() *Foo { return nil }", "var Make = func() *Bar { return nil }")},
     ),
 }
 
@@ -354,6 +343,15 @@ _CASES |= {
 }
 
 
+#: Files that come to a repository and leave every call of the others as it was.
+_ADDED = {
+    "type of the same name in a second package": {
+        "other/foo.go": "package other\n\ntype Foo struct{}\n\nfunc (f *Foo) Run() {}\n"
+    },
+    "external test package": {"util/util_test.go": "package util_test\n\nfunc Clean() {}\n"},
+}
+
+
 @pytest.fixture(autouse=True)
 def _no_parse_pool(monkeypatch: pytest.MonkeyPatch) -> None:
     parse_in_process(monkeypatch)
@@ -372,14 +370,23 @@ def test_a_changed_declaration_patches_to_the_full_graph(case: str, tmp_path: Pa
         assert plan.eligible is not case.endswith("as an alias"), (step, plan.reason)
 
 
-def test_an_import_no_declaration_goes_through_reaches_no_other_file(tmp_path: Path) -> None:
+@pytest.mark.parametrize("added", _ADDED.values(), ids=list(_ADDED))
+def test_a_file_of_another_package_moves_no_call(added: dict[str, str], tmp_path: Path) -> None:
+    repo = PatchedRepo(tmp_path, _REPO)
+    plan, wrong, moved = repo.update({**_REPO, **added})
+    assert plan.eligible, plan.reason
+    assert not wrong
+    assert not moved
+
+
+def test_an_import_no_declaration_goes_through_reaches_only_the_callers(tmp_path: Path) -> None:
     files = {**_REPO, "extra.go": "package x\n\nfunc Ping() Bar { return Bar{} }\n"}
     repo = PatchedRepo(tmp_path, files)
     body = 'package x\n\nimport "example.com/x/util"\n\nfunc Ping() Bar {\n\tutil.Clean()\n\treturn Bar{}\n}\n'
     plan, wrong, _ = repo.update({**files, "extra.go": body})
     assert not wrong
     assert plan.eligible, plan.reason
-    assert plan.scope == ("extra.go",)
+    assert plan.scope == ("extra.go", "loose.go")
 
 
 def test_an_import_a_named_container_goes_through_rebuilds(tmp_path: Path) -> None:

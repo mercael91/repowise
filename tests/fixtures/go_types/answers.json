@@ -1,0 +1,420 @@
+{
+ "a/a.go:30": [
+  "Hello b/v2/b.go:16",
+  "Hello b/v2/b.go:16"
+ ],
+ "a/a.go:47": [
+  "len -"
+ ],
+ "a/a.go:49": [
+  "helper a/a.go:31",
+  "self a/a.go:28"
+ ],
+ "a/a.go:50": [
+  "helper a/a.go:31",
+  "two a/a.go:29"
+ ],
+ "a/a.go:51": [
+  "OnceValue -"
+ ],
+ "a/a.go:55": [
+  "helper a/a.go:31",
+  "self a/a.go:28"
+ ],
+ "a/a.go:58": [
+  "String b/v2/b.go:10"
+ ],
+ "a/a.go:59": [
+  "Next b/v2/b.go:11",
+  "Next b/v2/b.go:11",
+  "String b/v2/b.go:10"
+ ],
+ "a/a.go:60": [
+  "self a/a.go:28",
+  "Hello a/a.go:30"
+ ],
+ "a/a.go:61": [
+  "Own b/v2/b.go:17",
+  "Next b/v2/b.go:11"
+ ],
+ "a/a.go:62": [
+  "Hello b/v2/b.go:16"
+ ],
+ "a/a.go:63": [
+  "String b/v2/b.go:10"
+ ],
+ "a/a.go:64": [
+  "Hello b/v2/b.go:16"
+ ],
+ "a/a.go:65": [
+  "Run b/v2/b.go:19"
+ ],
+ "a/a.go:66": [
+  "Run b/v2/b.go:19"
+ ],
+ "a/a.go:67": [
+  "Hello b/v2/b.go:16"
+ ],
+ "a/a.go:68": [
+  "Error -"
+ ],
+ "a/a.go:70": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:73": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:75": [
+  "cb -",
+  "self a/a.go:28"
+ ],
+ "a/a.go:79": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:83": [
+  "Own b/v2/b.go:17"
+ ],
+ "a/a.go:85": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:88": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:91": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:92": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:94": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:95": [
+  "Load -",
+  "self a/a.go:28"
+ ],
+ "a/a.go:96": [
+  "Lock -"
+ ],
+ "a/a.go:97": [
+  "cb -",
+  "self a/a.go:28"
+ ],
+ "a/a.go:99": [
+  "self a/a.go:28",
+  "self a/a.go:28"
+ ],
+ "a/a.go:100": [
+  "Next b/v2/b.go:11",
+  "self a/a.go:28",
+  "Hello a/a.go:30"
+ ],
+ "a/a.go:101": [
+  "self a/a.go:28",
+  "self a/a.go:28"
+ ],
+ "a/a.go:102": [
+  "any -"
+ ],
+ "a/a.go:104": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:108": [
+  "Zap a/a.go:107"
+ ],
+ "a/a.go:110": [
+  "Run b/v2/b.go:19"
+ ],
+ "a/a.go:111": [
+  "Stop b/v2/b.go:22",
+  "Next b/v2/b.go:11"
+ ],
+ "a/a.go:113": [
+  "Own b/v2/b.go:17",
+  "Next b/v2/b.go:11"
+ ],
+ "a/a.go:114": [
+  "Next b/v2/b.go:11"
+ ],
+ "a/a.go:115": [
+  "String b/v2/b.go:10"
+ ],
+ "a/a.go:117": [
+  "any -",
+  "self a/a.go:28"
+ ],
+ "a/a.go:118": [
+  "any -"
+ ],
+ "a/a.go:119": [
+  "Run b/v2/b.go:19"
+ ],
+ "a/a.go:121": [
+  "two a/a.go:29"
+ ],
+ "a/a.go:122": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:123": [
+  "New b/v2/b.go:39",
+  "self a/a.go:28"
+ ],
+ "a/a.go:124": [
+  "New b/v2/b.go:39",
+  "Own b/v2/b.go:17"
+ ],
+ "a/a.go:125": [
+  "Level b/v2/b.go:3",
+  "Next b/v2/b.go:11"
+ ],
+ "a/a.go:126": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:127": [
+  "String b/v2/b.go:10"
+ ],
+ "a/a.go:128": [
+  "Hello b/v2/b.go:16"
+ ],
+ "a/a.go:129": [
+  "Own b/v2/b.go:17"
+ ],
+ "a/a.go:130": [
+  "Fn b/v2/b.go:36",
+  "Own b/v2/b.go:17"
+ ],
+ "a/a.go:131": [
+  "Hook b/v2/b.go:24",
+  "Fire b/v2/b.go:26",
+  "Hello b/v2/b.go:16"
+ ],
+ "a/a.go:132": [
+  "First b/v2/b.go:30",
+  "Hello b/v2/b.go:16"
+ ],
+ "a/a.go:133": [
+  "Own b/v2/b.go:17"
+ ],
+ "a/a.go:134": [
+  "Pair b/v2/b.go:40"
+ ],
+ "a/a.go:135": [
+  "Next b/v2/b.go:11"
+ ],
+ "a/a.go:136": [
+  "Hello b/v2/b.go:16"
+ ],
+ "a/a.go:137": [
+  "Many b/v2/b.go:41",
+  "Own b/v2/b.go:17"
+ ],
+ "a/a.go:138": [
+  "self a/a.go:28",
+  "self a/a.go:28"
+ ],
+ "a/a.go:139": [
+  "Hello a/a.go:30"
+ ],
+ "a/a.go:140": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:141": [
+  "Error -"
+ ],
+ "a/a.go:142": [
+  "lazily a/a.go:51",
+  "self a/a.go:28"
+ ],
+ "a/a.go:143": [
+  "f -",
+  "self a/a.go:28"
+ ],
+ "a/a.go:144": [
+  "MakeDot dots/d.go:6",
+  "Poke dots/d.go:5"
+ ],
+ "a/a.go:145": [
+  "Poke dots/d.go:5"
+ ],
+ "a/a.go:146": [
+  "plat a/a_linux.go:3",
+  "self a/a.go:28"
+ ],
+ "a/a.go:147": [
+  "Hello a/a.go:30"
+ ],
+ "a/a.go:148": [
+  "Only a/a.go:39"
+ ],
+ "a/a.go:150": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:151": [
+  "Own b/v2/b.go:17"
+ ],
+ "a/a.go:152": [
+  "len -",
+  "self a/a.go:28",
+  "thingv a/a.go:159",
+  "tail a/a.go:160"
+ ],
+ "a/a.go:155": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:156": [
+  "Hello b/v2/b.go:16"
+ ],
+ "a/a.go:157": [
+  "New -",
+  "Sprint -",
+  "self a/a.go:28"
+ ],
+ "a/a.go:163": [
+  "NewSet gen/g.go:10"
+ ],
+ "a/a.go:164": [
+  "Get gen/g.go:11",
+  "self a/a.go:28"
+ ],
+ "a/a.go:165": [
+  "All gen/g.go:12"
+ ],
+ "a/a.go:167": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:169": [
+  "Vals gen/g.go:15",
+  "self a/a.go:28"
+ ],
+ "a/a.go:170": [
+  "Map gen/g.go:16",
+  "Own b/v2/b.go:17",
+  "Next b/v2/b.go:11"
+ ],
+ "a/a.go:171": [
+  "Map gen/g.go:16",
+  "self a/a.go:28"
+ ],
+ "a/a.go:172": [
+  "First gen/g.go:23",
+  "self a/a.go:28"
+ ],
+ "a/a.go:173": [
+  "First gen/g.go:23"
+ ],
+ "a/a.go:174": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:175": [
+  "Show gen/g.go:24"
+ ],
+ "a/a.go:176": [
+  "Ptr gen/g.go:25",
+  "self a/a.go:28"
+ ],
+ "a/a.go:177": [
+  "Ptr gen/g.go:25",
+  "Next b/v2/b.go:11"
+ ],
+ "a/a.go:178": [
+  "Sum gen/g.go:26",
+  "Next b/v2/b.go:11"
+ ],
+ "a/a.go:180": [
+  "Get gen/g.go:11",
+  "self a/a.go:28"
+ ],
+ "a/a.go:182": [
+  "Get gen/g.go:11",
+  "self a/a.go:28"
+ ],
+ "a/a.go:183": [
+  "Clone -",
+  "self a/a.go:28"
+ ],
+ "a/a.go:184": [
+  "Backward -"
+ ],
+ "a/a.go:185": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:187": [
+  "SortFunc -",
+  "self a/a.go:28"
+ ],
+ "a/a.go:188": [
+  "AsType -"
+ ],
+ "a/a.go:189": [
+  "Code a/a.go:212"
+ ],
+ "a/a.go:191": [
+  "Next b/v2/b.go:11"
+ ],
+ "a/a.go:193": [
+  "f -",
+  "Own b/v2/b.go:17"
+ ],
+ "a/a.go:195": [
+  "outer -",
+  "self a/a.go:28"
+ ],
+ "a/a.go:197": [
+  "New b/v2/b.go:39"
+ ],
+ "a/a.go:198": [
+  "Own b/v2/b.go:17"
+ ],
+ "a/a.go:200": [
+  "self a/a.go:28"
+ ],
+ "a/a.go:204": [
+  "Next b/v2/b.go:11"
+ ],
+ "a/a_test.go:3": [
+  "helper a/a.go:31"
+ ],
+ "a/a_test.go:4": [
+  "helperT a/a_test.go:3",
+  "self a/a.go:28",
+  "helper a/a.go:31",
+  "self a/a.go:28"
+ ],
+ "a/x_test.go:6": [
+  "helper a/x_test.go:5",
+  "Do a/t2.go:5",
+  "Do a/t2.go:5",
+  "Do a/t2.go:5"
+ ],
+ "b/v2/b.go:26": [
+  "h -"
+ ],
+ "b/v2/b.go:34": [
+  "New b/v2/b.go:39"
+ ],
+ "b/v2/b.go:40": [
+  "Hello b/v2/b.go:16"
+ ],
+ "b/v2/b.go:41": [
+  "Own b/v2/b.go:17"
+ ],
+ "gen/g.go:11": [
+  "Get gen/g.go:11"
+ ],
+ "gen/g.go:13": [
+  "y -",
+  "new -",
+  "Get gen/g.go:11",
+  "new -"
+ ],
+ "gen/g.go:19": [
+  "append -",
+  "f -"
+ ],
+ "gen/g.go:24": [
+  "String gen/g.go:4"
+ ],
+ "gen/g.go:26": [
+  "max -"
+ ]
+}

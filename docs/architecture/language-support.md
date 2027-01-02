@@ -473,19 +473,13 @@ _LanguageCallStrategies(
 ```
 
 A language absent from the dict runs only the shared tiers. The seam exists so a
-language-specific tier can claim a call *before* a weaker shared one gets it.
-Go's package tier is the load-bearing example: `pkg.Func()` is claimed outright
-by `_resolve_go_package_call`, so a package qualifier never reaches the typed
-fallback and cannot be mistaken for a variable. `_resolve_go_package_var_call`
-follows it for a receiver that is a package variable or a chain through one
-(`router.RouterGroupApp.System.InitBaseRouter()`), typed hop by hop by
-`languages/go_selector_types.py`.
+language-specific tier can claim a call *before* a weaker shared one gets it, or so
+a [type engine](#the-type-engine) can answer every call of the language.
 
 Registered today:
 
 | Language | `free` | `member` | `member_fallback` |
 |---|---|---|---|
-| Go | same-package | package call, package variable | typed receiver |
 | C | same build target | — | — |
 
 Rust's crate-root strategy is deliberately *not* in the dict: it runs for every
@@ -542,7 +536,7 @@ Every origin, highest evidence first:
 | `receiver_extension_same_file` | 0.93 | Dart, Pascal: an extension in this file extends the receiver's type |
 | `receiver_chain_same_file` | 0.93 | Every hop of a chained field receiver resolves within this file |
 | `return_type_same_file` | 0.93 | The inner call's declared return type is a class in this file |
-| `type_engine` | 0.93 | C#, Java and Rust: the types of the receiver and the arguments leave this one member. Where they leave several there is no edge. A Rust module with a file per build gets one in each. Python, TypeScript and JavaScript: the value called on has a known type, or one of a few, and this is the function its class, object or module holds under that name. PHP: the same, from written types and PHPDoc. GDScript: the same, for a script and what it extends. Kotlin: the receiver, the lambdas around the call and the arguments leave this one function. C++: the name in scope, the type of the object and the arguments leave this one function |
+| `type_engine` | 0.93 | Go: the package or the type of the value called on declares this function or method, or embeds the type that does; for a local that holds one function throughout, that function. C#, Java and Rust: the types of the receiver and the arguments leave this one member. Where they leave several there is no edge. A Rust module with a file per build gets one in each. Python, TypeScript and JavaScript: the value called on has a known type, or one of a few, and this is the function its class, object or module holds under that name. PHP: the same, from written types and PHPDoc. GDScript: the same, for a script and what it extends. Kotlin: the receiver, the lambdas around the call and the arguments leave this one function. C++: the name in scope, the type of the object and the arguments leave this one function |
 | `same_package` | 0.90 | The target is in a sibling file that needs no import (Go, JVM) |
 | `import_scoped` | 0.90 | The name was imported from the file that defines it |
 | `receiver_same_package` | 0.90 | The receiver is a class in the same package (JVM) |
@@ -586,7 +580,7 @@ auditable: an origin that cannot separate them cannot be measured.
 
 ### The type engine
 
-A language with an engine is not resolved by the tiers. C#, Java, Python, PHP, GDScript,
+A language with an engine is not resolved by the tiers. Go, C#, Java, Python, PHP, GDScript,
 Rust, Kotlin, Swift, C++, TypeScript and JavaScript have one. The
 parser lowers each file to compact facts while the tree is open
 (`ingestion/parser/flow/`), and `ingestion/type_engine/` reads only those facts:
@@ -599,6 +593,7 @@ parser lowers each file to compact facts while the tree is open
 | `walk.py` | Types every expression of a C# body and answers each call in it |
 | `languages/csharp.py` | What only C# does: name lookup, `await`, `foreach`, tuples, target typing |
 | `languages/rust/` | What only Rust does: modules and crates (`modules.py`), impls and traits (`traits.py`), types that later code decides (`inference.py`), and its own reading of a body (`reading.py`) |
+| `languages/go/` | What only Go does: packages by folder and `package` clause, build constraints, embedding and promotion (`members.py`), type arguments worked out from the arguments (`calling.py`), its own reading of a body (`reading.py`). `known.py` lists the results of the standard library functions that hand back what they were given |
 | `stubs/csharp.cs`, `stubs/rust.rs` | Signatures of the library types whose results repo code calls on |
 | `definitions.py` | Reads a body whose lowering already says which assignments reach each use of a name |
 | `languages/python/` | What only Python does: modules and star imports, the method resolution order, descriptors, decorators, generics, `isinstance` narrowing |
@@ -658,6 +653,14 @@ class behind it only through the `@method` lines of its docblock, which name no 
 facade call has no edge. It is left undecided where the repo declares a member of that name.
 For PHP the lowering also records the calls themselves, so `queries/php.scm` has no call
 patterns. The same holds for Kotlin and Swift.
+
+In Go a name is looked for in the blocks around the call, then in the package, which is the
+files of a folder with one `package` clause, then among the imports. A call through an interface
+goes to the interface's method. A file built for one system
+gets the declaration of that system, and one built for all gets the first. Undecided are a method of an interface
+written without a name (`x.(interface{ Close() })`), a value out of another module's generic
+type, a value from `reflect` or cgo, a local variable that holds one function and then
+another, and a name that two files of one build declare.
 
 In Java a type is found by its full name. Where two files declare one, the nearest to the
 calling file is meant. The overload is chosen as the language does it: first without
@@ -824,8 +827,8 @@ families:
 
 A typed origin shares its untyped twin's confidence, because the inferred
 type had to declare the method before any edge was emitted. Declaration
-scanning covers Go.
-C#, Java, Python, PHP, GDScript, Rust, Kotlin, Swift, C++, TypeScript and JavaScript calls, extension functions
+scanning covers Dart and Pascal.
+Go, C#, Java, Python, PHP, GDScript, Rust, Kotlin, Swift, C++, TypeScript and JavaScript calls, extension functions
 included, are answered by the type engine (`type_engine`), which types the whole expression. Other languages use the base
 origins, and every edge names which one it used.
 

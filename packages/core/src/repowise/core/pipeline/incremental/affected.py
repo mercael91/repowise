@@ -58,6 +58,10 @@ _NON_RESOLUTION_EDGES = CONTAINMENT_EDGE_TYPES | TEMPORAL_EDGE_TYPES
 # Files that read a C/C++ declaration through includes and source text, not
 # only by a site's name.
 _C_LANGUAGES = frozenset({"c", "cpp", "objectivec"})
+#: Languages with kept reads whose files are found by the names they spell too: a C++
+#: declaration is paired with its body by name, and a Go name stands for its copies in
+#: other builds and for the types that satisfy an interface.
+_SPELLED_TOO = _C_LANGUAGES | {"go"}
 _C_EXTENSIONS = frozenset(
     {".c", ".h", ".cc", ".cpp", ".cxx", ".c++", ".hh", ".hpp", ".hxx", ".h++", ".inl", ".ipp", ".tcc"}
 )
@@ -1000,11 +1004,11 @@ def expand_scope(
     source_map = graph_builder._source_map
     # The calls of a file whose reads are kept (Python, TypeScript, JavaScript, Rust) are
     # reached through those reads (`_files_resting_on` below), on an annotated value too.
-    # Those of C++ are as well, but a declaration is paired with its body by name.
+    # Those of ``_SPELLED_TOO`` are as well, and by name.
     unread = {
         p: pf
         for p, pf in parsed_files.items()
-        if pf.file_info.language not in READS_KEPT or pf.file_info.language in _C_LANGUAGES
+        if pf.file_info.language not in READS_KEPT or pf.file_info.language in _SPELLED_TOO
     }
     kept = {p: pf for p, pf in parsed_files.items() if p not in unread}
     read_by_text = {p: pf for p, pf in unread.items() if pf.file_info.language not in _READ_BY_SITES}

@@ -382,9 +382,7 @@ class OverloadSelectionMixin:
                 for member, (fewest, most) in self._overload_members[defined]
             )
 
-    def _build_variants(
-        self, resolved: ResolvedCall, call: CallSite | None = None
-    ) -> tuple[str, ...]:
+    def _build_variants(self, resolved: ResolvedCall) -> tuple[str, ...]:
         """The callees an edge fans out to: every build variant of its target.
 
         A variant calling its own name is recursion inside one build, where no
@@ -392,7 +390,12 @@ class OverloadSelectionMixin:
         Go variants live in separate files, and a call reaches only the ones
         its own file can be built with (``GoBuildVariantsMixin``).
         """
-        go_variants = self._go_build_variants(resolved, call)  # type: ignore[attr-defined]
+        # The type engine names every copy itself, each with the types of its own build.
+        go_variants = (
+            self._go_build_variants(resolved)  # type: ignore[attr-defined]
+            if resolved.origin != "type_engine"
+            else None
+        )
         variants = go_variants or self._variant_siblings.get(
             resolved.callee_id, (resolved.callee_id,)
         )

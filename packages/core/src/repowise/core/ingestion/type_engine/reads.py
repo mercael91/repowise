@@ -7,7 +7,8 @@ a reader like a file: whoever is served from the cache logs the answer's own key
 
 =================================  ======================================================
 ``("type", simple name)``          a type of that name, wherever it could be declared
-``("scope", path)``                that file's namespaces, usings, aliases or imports
+``("scope", path)``                that file's namespaces, usings, aliases or imports; the package, build
+                                   constraints and declarations of a Go file
 ``("impl", head)``                 the ``impl`` blocks for a type written with that name
 ``("target", type key)``           what an ``impl`` extends, an answer
 ``("derived", head)``              the types that write a base of that name
@@ -112,13 +113,13 @@ class ReadLog:
                     pending.append(reader)
         return files
 
-    def leaves(self, file: str) -> tuple[Key, ...]:
-        """The declarations the answers of *file* rest on, each once, through every cached
+    def leaves(self, *readers: Reader) -> tuple[Key, ...]:
+        """The declarations the answers of *readers* rest on, each once, through every cached
         answer."""
         # Answers can need each other in a circle, so each file follows them afresh.
         seen: set[Key] = set()
         found: list[Key] = []
-        pending: list[Reader] = [file]
+        pending: list[Reader] = list(readers)
         while pending:
             for key in self.reads.get(pending.pop(), ()):
                 if key in seen:

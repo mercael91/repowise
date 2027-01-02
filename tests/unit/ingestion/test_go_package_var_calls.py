@@ -88,7 +88,7 @@ class TestResolvedThroughAPackageVariable:
     def test_a_package_variable_from_a_sibling_file_types_the_call(self, tmp_path: Path) -> None:
         """The variable is a field chain through another package's variable and an embed."""
         edges = _pairs(tmp_path, _files("\tskillsApi.GetTools()\n"))
-        assert (_INIT_SKILLS, _GET_TOOLS, "receiver_chain_import") in edges
+        assert (_INIT_SKILLS, _GET_TOOLS, "type_engine") in edges
 
     def test_another_packages_variable_and_its_fields_type_the_call(self, tmp_path: Path) -> None:
         """``router.RouterGroupApp.System.InitSkillsRouter()``: the method is promoted."""
@@ -97,7 +97,7 @@ class TestResolvedThroughAPackageVariable:
             "func Routers() {\n\trouter.RouterGroupApp.System.InitSkillsRouter()\n}\n"
         )
         edges = _pairs(tmp_path, _files("", {"initialize/router.go": ("go", caller)}))
-        assert ("initialize/router.go::Routers", _INIT_SKILLS, "receiver_chain_import") in edges
+        assert ("initialize/router.go::Routers", _INIT_SKILLS, "type_engine") in edges
 
     def test_an_unaliased_import_named_by_its_package_clause(self, tmp_path: Path) -> None:
         """``m/api/v1`` declares ``package v1``: the version-looking element is the name."""
@@ -108,7 +108,7 @@ class TestResolvedThroughAPackageVariable:
         files = _files("", {"initialize/router.go": ("go", caller)})
         links = {**_LINKS, "initialize/router.go": {"m/api/v1": "api/v1/enter.go"}}
         edges = _pairs(tmp_path, files, links)
-        assert ("initialize/router.go::Routers", _GET_TOOLS, "receiver_chain_import") in edges
+        assert ("initialize/router.go::Routers", _GET_TOOLS, "type_engine") in edges
 
     def test_a_local_bound_once_from_a_chain_types_the_call(self, tmp_path: Path) -> None:
         caller = (
@@ -117,7 +117,7 @@ class TestResolvedThroughAPackageVariable:
             "\tsystemRouter.InitSkillsRouter()\n}\n"
         )
         edges = _pairs(tmp_path, _files("", {"initialize/router.go": ("go", caller)}))
-        assert ("initialize/router.go::Routers", _INIT_SKILLS, "receiver_chain_import") in edges
+        assert ("initialize/router.go::Routers", _INIT_SKILLS, "type_engine") in edges
 
     @pytest.mark.parametrize(
         "declaration",
@@ -126,6 +126,7 @@ class TestResolvedThroughAPackageVariable:
             "var store = Store{}",
             "var store *Store",
             "var store Store = makeStore()",
+            "var store = makeStore()",
         ],
     )
     def test_a_variable_typed_by_its_declaration(self, tmp_path: Path, declaration: str) -> None:
@@ -135,7 +136,7 @@ class TestResolvedThroughAPackageVariable:
             "func run() {\n\tstore.Save()\n}\n"
         )
         edges = _pairs(tmp_path, {"app/app.go": ("go", source)}, {})
-        assert ("app/app.go::run", "app/app.go::Store::Save", "receiver_chain_import") in edges
+        assert ("app/app.go::run", "app/app.go::Store::Save", "type_engine") in edges
 
 
 class TestRefused:
@@ -153,15 +154,6 @@ class TestRefused:
         files = _files("\tskillsApi.GetTools()\n", {"router/system/twin.go": twin})
         links = {**_LINKS, "router/system/twin.go": {"m/api/v1": "api/v1/enter.go"}}
         assert not any(e[1] == _GET_TOOLS for e in _pairs(tmp_path, files, links))
-
-    def test_a_variable_initialized_from_a_call(self, tmp_path: Path) -> None:
-        source = (
-            "package app\n\ntype Store struct{}\n\nfunc (s *Store) Save() {}\n\n"
-            "var store = makeStore()\n\nfunc makeStore() *Store { return nil }\n\n"
-            "func run() {\n\tstore.Save()\n}\n"
-        )
-        edges = _pairs(tmp_path, {"app/app.go": ("go", source)}, {})
-        assert not any(e[2] == "receiver_chain_import" for e in edges)
 
     def test_two_embeds_promoting_the_method_at_one_depth(self, tmp_path: Path) -> None:
         """``UserApi`` also has ``GetTools``: the selector is ambiguous in Go."""
@@ -192,7 +184,7 @@ class TestRefused:
             "var outer = new(Outer)\n\nfunc run() {\n\touter.Save()\n}\n"
         )
         edges = _pairs(tmp_path, {"app/app.go": ("go", source)}, {})
-        assert not any(e[2] == "receiver_chain_import" for e in edges)
+        assert not any(e[2] == "type_engine" for e in edges)
 
     def test_an_embedded_generic_instantiation_stops_a_deeper_search(self, tmp_path: Path) -> None:
         """``Base[int]`` may promote ``Save`` at depth 1, ahead of ``Inner.Save``."""
@@ -204,7 +196,7 @@ class TestRefused:
             "var outer = new(Outer)\n\nfunc run() {\n\touter.Save()\n}\n"
         )
         edges = _pairs(tmp_path, {"app/app.go": ("go", source)}, {})
-        assert ("app/app.go::run", "app/app.go::Inner::Save", "receiver_chain_import") not in edges
+        assert ("app/app.go::run", "app/app.go::Inner::Save", "type_engine") not in edges
 
     def test_a_local_chain_is_read_where_it_was_bound(self, tmp_path: Path) -> None:
         """``api`` rebound after ``group`` is not the ``api`` ``group`` was read from."""
@@ -225,7 +217,7 @@ class TestRefused:
         )
         links = {**_LINKS, "router/system/skills.go": {"m/api/v1": "api/v1/enter.go"}}
         edges = _pairs(tmp_path, files, links)
-        assert (_INIT_SKILLS, _GET_TOOLS, "receiver_chain_import") in edges
+        assert (_INIT_SKILLS, _GET_TOOLS, "type_engine") in edges
 
     def test_a_type_declared_in_two_files_of_the_package(self, tmp_path: Path) -> None:
         twin = ("go", "package system\n\ntype SkillsApi struct{}\n")
@@ -233,13 +225,14 @@ class TestRefused:
         assert not any(e[1] == _GET_TOOLS for e in _pairs(tmp_path, files))
 
     def test_an_interface_typed_variable(self, tmp_path: Path) -> None:
-        """``var decoders Decoder`` dispatches at run time: no method spec is the callee."""
+        """``var decoders Decoder`` dispatches at run time: only the interface is the callee."""
         source = (
             "package app\n\ntype Decoder interface {\n\tDecode()\n}\n\n"
+            "type JSON struct{}\n\nfunc (JSON) Decode() {}\n\n"
             "var decoders Decoder\n\nfunc run() {\n\tdecoders.Decode()\n}\n"
         )
         edges = _pairs(tmp_path, {"app/app.go": ("go", source)}, {})
-        assert not any(e[2] == "receiver_chain_import" for e in edges)
+        assert edges == {("app/app.go::run", "app/app.go::Decoder::Decode", "type_engine")}
 
     def test_a_local_bound_in_a_block_types_only_calls_inside_it(self, tmp_path: Path) -> None:
         """Inside the ``if`` ``skillsApi`` is a ``UserApi``; after it, the package variable."""
@@ -259,7 +252,7 @@ class TestRefused:
             )
             links = {**_LINKS, "router/system/skills.go": {"m/api/v1": "api/v1/enter.go"}}
             edges = _pairs(tmp_path / str(bound), files, links)
-            assert ((_INIT_SKILLS, _GET_TOOLS, "receiver_chain_import") in edges) is bound
+            assert ((_INIT_SKILLS, _GET_TOOLS, "type_engine") in edges) is bound
 
     def test_a_field_named_like_the_promoted_method(self, tmp_path: Path) -> None:
         """``Run func()`` sits at depth 0 and ``Base.Run`` at depth 1: Go calls the field."""
@@ -269,7 +262,7 @@ class TestRefused:
             "var s = S{}\n\nfunc run() {\n\ts.Run()\n}\n"
         )
         edges = _pairs(tmp_path, {"app/app.go": ("go", source)}, {})
-        assert not any(e[2] == "receiver_chain_import" for e in edges)
+        assert not any(e[2] == "type_engine" for e in edges)
 
     def test_an_embedded_interface_stops_a_deeper_search(self, tmp_path: Path) -> None:
         """``Runner`` promotes ``Run`` at depth 1, ahead of ``Inner.Run`` at depth 2."""
@@ -281,7 +274,7 @@ class TestRefused:
             "var outer = new(Outer)\n\nfunc run() {\n\touter.Run()\n}\n"
         )
         edges = _pairs(tmp_path, {"app/app.go": ("go", source)}, {})
-        assert ("app/app.go::run", "app/app.go::Inner::Run", "receiver_chain_import") not in edges
+        assert ("app/app.go::run", "app/app.go::Inner::Run", "type_engine") not in edges
 
 
 class TestFacts:

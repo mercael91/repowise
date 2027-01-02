@@ -75,6 +75,7 @@ from .cpp_types import CppTypes
 from .csharp import CSharpTypeVisibility
 from .gdscript import GDScriptTypes
 from .go import GoReturnTypes
+from .go_types import GoTypes
 from .java import JavaTypeVisibility
 from .java_types import JavaTypes
 from .kotlin import KotlinTypes
@@ -255,6 +256,7 @@ class ReceiverTypingMixin(
     JavaTypes,
     PythonTypes,
     GDScriptTypes,
+    GoTypes,
     PhpTypes,
     KotlinTypes,
     TypeScriptTypes,

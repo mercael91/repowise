@@ -7,41 +7,24 @@ for every copy the calling file can be built with: an unconstrained caller
 reaches all of them, a caller in ``x_linux.go`` only the copy whose
 constraint holds together with ``linux``.
 
-A copy whose constraint cannot be read, or a caller that imports ``"C"``
-(cgo) or dot-imports a package, keeps the single edge the tiers chose: a
-cgo file builds only with ``cgo`` set, and a dot import can supply the very
-name a sibling variant defines, so neither caller proves which copy it means.
+A copy whose constraint cannot be read keeps the single edge. A file that imports
+``"C"`` builds only with ``cgo`` set.
 """
 
 from __future__ import annotations
 
 import re
 from collections import defaultdict
-from functools import cache
 from pathlib import PurePosixPath
 
 from .languages.go_build_constraints import ConstraintError, Expr, compatible, file_expr
-from .models import CallSite
 from .resolved_call import ResolvedCall
 from .symbol_identity import SYMBOL_SEP, file_of_symbol
 
-_VARIANT_KINDS = frozenset(("function", "method"))
-
-
-@cache
-def _binds(name: str) -> re.Pattern[str]:
-    """``name :=``, ``a, name :=``, ``var name``, ``name func(`` / ``name T`` as a parameter."""
-    n = re.escape(name)
-    return re.compile(
-        rf"(?<![\w.])(?:\w+[ \t]*,[ \t]*)*{n}[ \t]*(?:,[ \t]*\w+[ \t]*)*:="
-        rf"|\bvar[ \t]+(?:\w+[ \t]*,[ \t]*)*{n}\b"
-        rf"|\bvar[ \t]*\([ \t]*{n}\b"
-        rf"|[(,]\s*{n}[ \t]+[\w*\[(.]"
-        # ``(F, G T)``: a parameter group, never the argument list ``g(F, x)``.
-        rf"|[(,]\s*{n}[ \t]*,(?:[ \t]*\w+[ \t]*,)*[ \t]*\w+[ \t]+[\w*\[(.]"
-        # A line of a grouped ``var (...)``: ``F = ...``, ``F T = ...``.
-        rf"|(?m:^[ \t]*{n}(?:[ \t]*,[ \t]*\w+)*(?:[ \t]+[\w.*\[\]() ]+?)?[ \t]*=(?!=))"
-    )
+#: What a call can name: a type in a conversion, a variable that holds a function.
+_VARIANT_KINDS = frozenset(
+    ("function", "method", "struct", "interface", "type_alias", "variable")
+)
 
 
 # ``import `C``` written as a raw string, which the import list may not carry.
@@ -61,7 +44,7 @@ class GoBuildVariantsMixin:
         return self._go_variant_groups.get(sym_id)
 
     def _index_go_variants(self) -> dict[str, tuple[str, ...]]:
-        """Group same-named functions and methods per (package dir, package clause)."""
+        """Group same-named declarations per (package dir, package clause)."""
         self._go_file_exprs = {}
         index = self._get_go_index()  # type: ignore[attr-defined]
         if index is None:
@@ -90,11 +73,10 @@ class GoBuildVariantsMixin:
                     groups[sym_id] = group
         return groups
 
-    def _go_constraint(self, path: str, *, caller: bool) -> Expr | None:
+    def _go_constraint(self, path: str) -> Expr | None:
         """*path*'s build constraint, or None when it cannot be read with certainty."""
-        key = f"{'caller' if caller else 'callee'}:{path}"
-        if key in self._go_file_exprs:
-            return self._go_file_exprs[key]
+        if path in self._go_file_exprs:
+            return self._go_file_exprs[path]
         expr: Expr | None = None
         index = self._get_go_index()  # type: ignore[attr-defined]
         pkg = index.package_for_file(path) if index is not None else None
@@ -103,15 +85,13 @@ class GoBuildVariantsMixin:
             cgo = any(imp.module_path == "C" for imp in parsed.imports) or bool(
                 _RAW_CGO_IMPORT.search(self._raw_source(path))  # type: ignore[attr-defined]
             )
-            dot = any("*" in imp.imported_names for imp in parsed.imports)
-            if not (caller and (cgo or dot)):
-                try:
-                    expr = file_expr(path, pkg.file_heads[path][1])
-                except ConstraintError:
-                    expr = None
-                if expr is not None and cgo:
-                    expr = ("&&", expr, "cgo")
-        self._go_file_exprs[key] = expr
+            try:
+                expr = file_expr(path, pkg.file_heads[path][1])
+            except ConstraintError:
+                expr = None
+            if expr is not None and cgo:
+                expr = ("&&", expr, "cgo")
+        self._go_file_exprs[path] = expr
         return expr
 
     def _go_buildable_variants(
@@ -126,7 +106,7 @@ class GoBuildVariantsMixin:
             ("_", ".")
         ):
             return None
-        caller_expr = self._go_constraint(caller_file, caller=True)
+        caller_expr = self._go_constraint(caller_file)
         if caller_expr is None:
             return None
         kept: list[str] = []
@@ -141,7 +121,7 @@ class GoBuildVariantsMixin:
                 continue
             if PurePosixPath(path).name.startswith(("_", ".")):
                 continue
-            expr = self._go_constraint(path, caller=False)
+            expr = self._go_constraint(path)
             if expr is None:
                 return None
             fits = compatible(caller_expr, expr)
@@ -151,40 +131,14 @@ class GoBuildVariantsMixin:
                 kept.append(sym_id)
         return tuple(kept) or None
 
-    def _go_build_variants(
-        self, resolved: ResolvedCall, call: CallSite | None = None
-    ) -> tuple[str, ...] | None:
+    def _go_build_variants(self, resolved: ResolvedCall) -> tuple[str, ...] | None:
         """The Go copies *resolved* fans out to, or None when it is not a Go variant call."""
-        if not resolved.callee_id.partition(SYMBOL_SEP)[0].endswith(".go"):
+        declared_in, caller_file = map(file_of_symbol, (resolved.callee_id, resolved.caller_id))
+        # A build with the caller holds what the caller's own file declares, and no copy.
+        if not declared_in.endswith(".go") or declared_in == caller_file:
             return None
         group = self._go_variant_group(resolved.callee_id)
-        if group is None or self._go_caller_binds(resolved, call):
-            return None
-        return self._go_buildable_variants(file_of_symbol(resolved.caller_id), group)
-
-    def _go_caller_binds(self, resolved: ResolvedCall, call: CallSite | None) -> bool:
-        """Does the caller bind the callee's name, or its package qualifier, itself?
-
-        Then a bare call may run that binding, not the package function, and
-        ``p.F()`` may call a field of a local ``p``, not package ``p``.
-        Deliberately a text check over the caller's lines: it can only keep
-        the single edge, never add one.
-        """
-        callee = self._symbols_by_id.get(resolved.callee_id)  # type: ignore[attr-defined]
-        caller = self._symbols_by_id.get(resolved.caller_id)  # type: ignore[attr-defined]
-        if callee is None or caller is None:
-            return False
-        if callee.kind != "function":
-            # A method found by its bare name (a chain hop the receiver did not
-            # type) is a guess at one copy; it proves no other.
-            return resolved.origin == "same_package"
-        raw = self._raw_source(file_of_symbol(resolved.caller_id))  # type: ignore[attr-defined]
-        lines = raw.decode("utf-8", "replace").splitlines()
-        body = "\n".join(lines[caller.start_line - 1 : caller.end_line])
-        names = [callee.name]
-        if call is not None and call.receiver_name:
-            names.append(call.receiver_name)
-        return any(_binds(name).search(body) for name in names)
+        return self._go_buildable_variants(caller_file, group) if group is not None else None
 
     def _go_variant_choice(self, caller_file: str, candidates: set[str]) -> str | None:
         """One copy standing for *candidates* when they are all variants of one name.

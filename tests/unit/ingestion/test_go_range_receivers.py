@@ -285,9 +285,9 @@ class TestResolution:
         callees = {callee for _, callee, _, _ in _edges(tmp_path, files)}
         assert "a.go::FileInfo::IsDir" not in callees
 
-    def test_two_hops_are_refused(self, tmp_path: Path) -> None:
+    def test_a_field_of_a_call_s_result_is_followed(self, tmp_path: Path) -> None:
         body = (
             "func origin() *Command { return nil }\n"
             "func find() {\n\tfor _, sub := range origin().commands {\n\t\tsub.HasAlias(\"x\")\n\t}\n}\n"
         )
-        assert not _callees(tmp_path, body) & {"a.go::Command::HasAlias"}
+        assert "a.go::Command::HasAlias" in _callees(tmp_path, body)

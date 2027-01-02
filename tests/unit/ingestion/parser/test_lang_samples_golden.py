@@ -27,7 +27,19 @@ LANGUAGES = sorted(p.name for p in SAMPLES.iterdir() if p.is_dir())
 
 #: Languages the type engine reads the facts of.
 _LOWERED = frozenset(
-    {"cpp", "csharp", "java", "kotlin", "php", "python", "rust", "swift", "typescript", "javascript"}
+    {
+        "cpp",
+        "csharp",
+        "go",
+        "java",
+        "javascript",
+        "kotlin",
+        "php",
+        "python",
+        "rust",
+        "swift",
+        "typescript",
+    }
 )
 
 # ``file_info`` fields that describe the machine, not the parse.

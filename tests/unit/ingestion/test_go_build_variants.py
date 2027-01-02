@@ -197,8 +197,8 @@ def test_caller_in_another_package_is_filtered_too(tmp_path: Path) -> None:
     }
 
 
-def test_dot_import_caller_keeps_one_edge(tmp_path: Path) -> None:
-    """A dot import may supply the name itself, so the caller proves no copy."""
+def test_dot_import_caller_reaches_every_copy(tmp_path: Path) -> None:
+    """What the package declares comes before what a dot import supplies."""
     files = _variants(
         mon=(
             "go",
@@ -206,10 +206,10 @@ def test_dot_import_caller_keeps_one_edge(tmp_path: Path) -> None:
             'func New() { newMonitor(); _ = ToUpper("x") }\n',
         )
     )
-    assert len(_callees(tmp_path, files, "mon/mon.go::New")) == 1
+    assert _callees(tmp_path, files, "mon/mon.go::New") == set(_ALL.values())
 
 
-def test_cgo_caller_keeps_one_edge(tmp_path: Path) -> None:
+def test_cgo_caller_reaches_every_copy(tmp_path: Path) -> None:
     files = _variants(
         mon=(
             "go",
@@ -217,7 +217,7 @@ def test_cgo_caller_keeps_one_edge(tmp_path: Path) -> None:
             "func New() { newMonitor(); fmt.Println() }\n",
         )
     )
-    assert len(_callees(tmp_path, files, "mon/mon.go::New")) == 1
+    assert _callees(tmp_path, files, "mon/mon.go::New") == set(_ALL.values())
 
 
 def test_test_only_copy_is_not_reached_from_production(tmp_path: Path) -> None:
@@ -391,3 +391,38 @@ def test_a_parameter_group_proves_no_copy(tmp_path: Path) -> None:
     body = "type Fn func()\n\nfunc U(F, G Fn) { F() }\n"
     files = {**_two_copies(), "p/u.go": ("go", "package p\n\n" + body)}
     assert len(_callees(tmp_path, files, "p/u.go::U")) <= 1
+
+
+def test_the_name_of_a_copy_elsewhere_in_the_caller_takes_no_edge_away(tmp_path: Path) -> None:
+    body = "func U() {\n\tF()\n\tfunc(F int) {}(1)\n}\n"
+    files = {**_two_copies(), "p/u.go": ("go", "package p\n\n" + body)}
+    assert _callees(tmp_path, files, "p/u.go::U") == {"p/a_linux.go::F", "p/b_windows.go::F"}
+
+
+def test_copies_under_tags_of_their_own_are_all_reached(tmp_path: Path) -> None:
+    """No rule keeps two tags apart, but one build cannot hold a name twice."""
+    files = {
+        "p/a.go": ("go", "//go:build sqlite\n\npackage p\n\ntype C int\n\nfunc F() C { return 0 }\n"),
+        "p/b.go": ("go", "//go:build pgx\n\npackage p\n\ntype C int\n\nfunc F() C { return 0 }\n"),
+        "p/u.go": ("go", "package p\n\nfunc U() { F() }\n\nfunc V() { _ = C(1) }\n"),
+    }
+    assert _callees(tmp_path, files, "p/u.go::U") == {"p/a.go::F", "p/b.go::F"}
+    assert _callees(tmp_path, files, "p/u.go::V") == {"p/a.go::C", "p/b.go::C"}
+
+
+def test_programs_that_share_a_folder_call_their_own_functions(tmp_path: Path) -> None:
+    files = {
+        f"p/{name}.go": ("go", "package main\n\nfunc main() { run() }\n\nfunc run() {}\n")
+        for name in ("a", "b")
+    }
+    assert _callees(tmp_path, files, "p/a.go::main") == {"p/a.go::run"}
+
+
+def test_a_caller_under_one_tag_keeps_to_its_own_copy(tmp_path: Path) -> None:
+    """With the other tag set too, the package would declare the name twice."""
+    files = {
+        "p/a.go": ("go", "//go:build sqlite\n\npackage p\n\nfunc F() {}\n"),
+        "p/b.go": ("go", "//go:build pgx\n\npackage p\n\nfunc F() {}\n"),
+        "p/u.go": ("go", "//go:build sqlite\n\npackage p\n\nfunc U() { F() }\n"),
+    }
+    assert _callees(tmp_path, files, "p/u.go::U") == {"p/a.go::F"}

@@ -261,13 +261,7 @@ def _is_free_function(symbol: Symbol | None) -> bool:
 # Rust's crate-root strategy is deliberately absent: it runs for every language
 # today, and gating it here would drop crate-name receivers in mixed repos.
 _LANGUAGE_CALL_STRATEGIES: dict[str, _LanguageCallStrategies] = {
-    # Go's package tier runs first and claims ``pkg.Func()`` outright, so a
-    # package qualifier never reaches the typed fallback.
-    "go": _LanguageCallStrategies(
-        free=("_resolve_go_same_package",),
-        member=("_resolve_go_package_call", "_resolve_go_package_var_call"),
-        member_fallback=(*_TYPED_RECEIVER, "_scoped_go_method"),
-    ),
+    "go": _LanguageCallStrategies(engine="_go_engine"),
     "java": _LanguageCallStrategies(inherited_fields=True, engine="_java_engine"),
     "kotlin": _LanguageCallStrategies(engine="_kotlin_engine"),
     "csharp": _LanguageCallStrategies(

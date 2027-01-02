@@ -288,7 +288,26 @@ def satisfiable(expr: Expr) -> bool | None:
 
     The ``ignore`` tag, Go's convention for a file no build includes, is never set.
     """
-    tags = _tags(expr, set())
+    builds = _builds(_tags(expr, set()))
+    return None if builds is None else any(_holds(expr, *build) for build in builds)
+
+
+@cache
+def held_together(exprs: tuple[Expr, ...]) -> tuple[tuple[bool, ...], ...] | None:
+    """Which of *exprs* hold at once, for each build that differs in it. None when they name
+    too many free tags to try."""
+    tags: set[str] = set()
+    for expr in exprs:
+        _tags(expr, tags)
+    builds = _builds(tags)
+    if builds is None:
+        return None
+    found = {tuple([_holds(expr, *build) for expr in exprs]) for build in builds}
+    return tuple(sorted(found, reverse=True))
+
+
+def _builds(tags: set[str]) -> Iterator[tuple[str, str, frozenset[str]]] | None:
+    """Every build that *tags* tell apart: its system, its architecture and the tags set."""
     if any(_ARCH_LEVEL.match(t) for t in tags):
         return None  # an architecture feature level (amd64.v2) is not modelled
     free = sorted(
@@ -301,8 +320,8 @@ def satisfiable(expr: Expr) -> bool | None:
         for goos in KNOWN_OS
         for goarch in _arch_domain(goos, [a for a in KNOWN_ARCH if a in tags])
     ]
-    return any(
-        _holds(expr, goos, goarch, on)
+    return (
+        (goos, goarch, on)
         for on in _tag_settings(free)
         for goos, goarch in targets
         if goos in _CGO_OS or "cgo" not in on

@@ -286,8 +286,9 @@ class TestLanguageDispatch:
                 "main.go",
                 "go",
                 "package main\n\nfunc run() {\n\telsewhere()\n}\n",
-                ["_resolve_go_same_package"],
+                [],
             ),
+            ("main.c", "c", "void run() {\n  elsewhere();\n}\n", ["_resolve_cpp_same_target"]),
             (
                 "Main.java",
                 "java",
@@ -324,7 +325,7 @@ class TestLanguageDispatch:
             },
         )
         _edges(parsed, tmp_path)
-        assert spy.calls == ["_resolve_go_package_call"]
+        assert spy.calls == []
 
     def test_an_undeclared_name_reaches_no_strategy_at_all(
         self, tmp_path: Path, spy: _Spy
@@ -345,9 +346,9 @@ class TestLanguageDispatch:
     def test_a_language_strategy_runs_before_the_import_tiers(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Go's package tier owns a name an import tier would also answer."""
+        """The types of a Go package own a name an import tier would also answer."""
         order: list[str] = []
-        for name in ("_resolve_go_same_package", "_merged_symbols_for"):
+        for name in ("_merged_symbols_for",):
             original = getattr(CallResolver, name)
 
             def spy(inner_self, *args, _name=name, _original=original, **kwargs):
@@ -367,10 +368,10 @@ class TestLanguageDispatch:
         assert (
             "pkg/main.go::run",
             "pkg/helper.go::Helper",
-            0.90,
-            "same_package",
+            0.93,
+            "type_engine",
         ) in edges
-        assert order == ["_resolve_go_same_package"]
+        assert order == []
 
 
 class TestFieldTypedReceiver:
@@ -900,7 +901,7 @@ class TestGoCallTypedLocal:
     def test_a_constructor_result_types_its_receiver(self, tmp_path: Path) -> None:
         edges = _go_method_edges(tmp_path, "\td := detect.NewDetector()\n\td.Scan()\n")
         assert [e[1] for e in edges] == ["detect/detect.go::Detector::Scan"]
-        assert edges[0][3].startswith("receiver_typed_")
+        assert edges[0][3] == "type_engine"
 
     def test_the_first_of_several_results_is_the_type(self, tmp_path: Path) -> None:
         body = "\td, err := detect.NewPair()\n\t_ = err\n\td.Scan()\n"
@@ -914,14 +915,18 @@ class TestGoCallTypedLocal:
             "detect/detect.go::Other::Walk",
         ]
 
-    def test_two_blocks_declaring_different_types_type_neither(self, tmp_path: Path) -> None:
-        """Each ``:=`` is its own block's variable, and which one a call sees
-        is not read from the text, so the name gets no type."""
+    def test_two_blocks_declaring_different_types_type_their_own_calls(
+        self, tmp_path: Path
+    ) -> None:
+        """Each ``:=`` is its own block's variable."""
         body = (
             "\tif ok {\n\t\td := detect.NewDetector()\n\t\td.Scan()\n\t} else {\n"
-            "\t\td := detect.NewOther()\n\t\td.Scan()\n\t}\n"
+            "\t\td := detect.NewOther()\n\t\td.Walk()\n\t}\n"
         )
-        assert _go_method_edges(tmp_path, body) == []
+        assert sorted(e[1] for e in _go_method_edges(tmp_path, body)) == [
+            "detect/detect.go::Detector::Scan",
+            "detect/detect.go::Other::Walk",
+        ]
 
     def test_a_chained_right_hand_side_is_not_the_head_s_type(self, tmp_path: Path) -> None:
         """``x`` holds ``Child``'s result, never ``NewDetector``'s."""
@@ -1001,8 +1006,8 @@ class TestGoCallTypedLocal:
         assert (
             "cmd/run.go::run",
             "detect/baseline.go::Detector::AddBaseline",
-            0.88,
-            "receiver_typed_import",
+            0.93,
+            "type_engine",
         ) in edges
 
 

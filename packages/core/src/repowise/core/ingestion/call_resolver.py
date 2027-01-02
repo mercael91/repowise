@@ -1295,7 +1295,7 @@ class CallResolver(
                 spawned=call.spawned,
                 supplied_props=call.supplied_props,
             )
-        for variant in self._build_variants(resolved, call):
+        for variant in self._build_variants(resolved):
             same = variant == resolved.callee_id
             yield resolved if same else replace(resolved, callee_id=variant)
 

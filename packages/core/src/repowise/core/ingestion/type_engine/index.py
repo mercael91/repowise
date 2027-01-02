@@ -5,7 +5,8 @@ Each question is logged (:mod:`.reads`) before it is answered.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple, TypeVar
 
@@ -370,6 +371,16 @@ class Index:
             self._lines.clear()
             self._held_ancestors = 0
 
+    @contextmanager
+    def apart(self, answers: Answers) -> Iterator[None]:
+        """Keep what is answered meanwhile in *answers*, and use no answer from elsewhere."""
+        kept = self._answers, self._settled, self._in_file
+        self._answers, self._settled, self._in_file = answers, answers.settled, {}
+        try:
+            yield
+        finally:
+            self._answers, self._settled, self._in_file = kept
+
     def unlink(self) -> None:
         """Let everything go at once. Types, members and the language point at each other,
         and nothing but a collection of the whole heap would free them."""
@@ -476,6 +487,20 @@ class Index:
                 for exported in held:
                     self._exporting.add(exported, path)
         return self._exporting.of(name)
+
+    def importing(self, module: str) -> frozenset[str]:
+        """The files whose header imports *module*. Not logged."""
+        return frozenset(
+            path
+            for path, members in self._modules.items()
+            if any(one.decl.value == ("import", module) for one in members.of(""))
+        )
+
+    def in_file(self, path: str) -> Iterable[MemberInfo]:
+        """Every member the file *path* declares outside any type."""
+        self.log.ask(("scope", path))
+        held = self._modules.get(path)
+        return [m for _, several in held.each() for m in several] if held is not None else ()
 
     def member(self, id_: str) -> MemberInfo | None:
         """The member a function value (``("b", id, ...)``) names. Whoever holds the id
