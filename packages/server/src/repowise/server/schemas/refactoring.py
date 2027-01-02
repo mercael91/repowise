@@ -106,6 +106,12 @@ class RefactoringOpportunityDetailResponse(PreviewLabelled, BaseModel):
     ordering_note: str | None = None
     #: The measurement note on a language refactoring is served as a preview on.
     preview: str | None = None
+    #: Present and true when the id names a kind no longer suggested;
+    #: ``note`` is then the sentence to show.
+    retired: bool | None = None
+    note: str | None = None
+    #: The id that holds this advice now, when it is another one.
+    current_id: str | None = None
 
 
 # Plan-level shapes: the plan lists, one plan, triage bodies and code generation.
@@ -203,6 +209,13 @@ class RefactoringPlanDetailResponse(RefactoringPlanResponse):
     # deleted or target changed, with the target's measures before and after
     # (``crud.plan_payoff``).
     payoff: PlanPayoffResponse | None = None
+    #: Present and true when the id names a kind no longer suggested: ``plan`` is empty,
+    #: ``status`` reads ``retired`` and ``note`` is the sentence to show.
+    retired: bool | None = None
+    status: str | None = None
+    note: str | None = None
+    #: The id that holds this advice now, when it is another one.
+    current_id: str | None = None
 
 
 class RefactoringTypeCount(BaseModel):

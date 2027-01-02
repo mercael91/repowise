@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from repowise.core.analysis.health.refactoring_summary import RETIRED_NOTE, is_retired
 from repowise.core.persistence.crud import get_refactoring_suggestion
 from repowise.core.persistence.database import get_session
 from repowise.core.registry import mcp_tool_registry as mcp
@@ -89,6 +90,13 @@ async def generate_refactoring_code(suggestion_id: str, repo: str | None = None)
                     "detail": f"No refactoring plan with id {suggestion_id!r} in this repo.",
                     "_meta": _build_meta(repository=repository),
                 },
+            )
+        if is_retired(row.refactoring_type):
+            from repowise.server.mcp_server._savings.interaction import error_reply
+
+            return error_reply(
+                "invalid_args",
+                {"error": RETIRED_NOTE, "_meta": _build_meta(repository=repository)},
             )
         recommendation = await RefactoringHealthService(
             session, repository.id, ctx.alias or repository.name

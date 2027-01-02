@@ -236,7 +236,7 @@ async def _plan_detail_response(
     if plan is not None:
         plan.setdefault("id", plan_id)
         plan["repository"] = reference_repository
-        if recipe:
+        if recipe and not plan.get("retired"):
             plan["recipe"] = build_recipe(plan)
     result = {
         "mode": "refactoring_plan",
@@ -251,7 +251,7 @@ async def _plan_detail_response(
     if resolved.get("opportunity_id"):
         result["opportunity_id"] = resolved["opportunity_id"]
         result["next_action"] = resolved["next_action"]
-    elif plan is not None:
+    elif plan is not None and not plan.get("retired"):
         result["opportunity_note"] = (
             "This plan is addressable but is not a step of any composed "
             "opportunity; a demoted clone is supporting evidence, not work."
@@ -419,7 +419,9 @@ async def _refactoring_detail_response(
             evidence_offset=cursor,
             with_plans=False,
         )
-        block = {k: v for k, v in detail.items() if k.startswith("evidence")}
+        block = {
+            k: v for k, v in detail.items() if k.startswith("evidence") or k in ("retired", "note")
+        }
         result = {
             "mode": "refactoring_evidence",
             "opportunity_id": opportunity_id,

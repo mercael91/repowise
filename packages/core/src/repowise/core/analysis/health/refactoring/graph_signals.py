@@ -19,6 +19,10 @@ from repowise.core.ingestion.symbol_identity import file_of_symbol
 
 from ....ingestion.cycles import file_cycles
 
+# Co-change count at or above which two files count as maintained together
+# (mirrors ``dry_violation._ACTIVE_CO_CHANGE``).
+ACTIVE_CO_CHANGE = 3
+
 
 def build_file_scc_index(graph: Any) -> dict[str, tuple[str, ...]]:
     """Map each file in an import loop to the loop's sorted files.

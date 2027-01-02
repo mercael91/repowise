@@ -54,7 +54,7 @@ from ....test_paths import is_test_related_path
 from ..duplication.detector import clone_ranges, union_line_count
 from ..effort import effort_bucket
 from ..gain import removal_gain
-from .graph_signals import defined_symbols
+from .graph_signals import ACTIVE_CO_CHANGE, defined_symbols
 from .language_family import same_language_family
 from .models import RECOVERED_SHARE, RefactoringContext, RefactoringSuggestion
 from .registry import RefactoringDetector, register
@@ -73,13 +73,6 @@ CLONE_PLANS = "extract_helper"
 # helper is a real unit of behaviour, so we ask for a little more and reject
 # the smallest window-sized matches that read as incidental similarity.
 _MIN_HELPER_LINES = 8
-
-# Co-change count at/above which duplication counts as actively maintained
-# (mirrors ``dry_violation._ACTIVE_CO_CHANGE``) — the strong, high-confidence
-# smell rather than a dormant clone. Public because the opportunity composer
-# gates the same threshold when it decides whether a clone instructs a change
-# or only evidences one.
-ACTIVE_CO_CHANGE = 3
 
 # Slack (lines) for treating two clone regions on this file's side as the
 # same block — matches the duplication merger's one-line window slack.

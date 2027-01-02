@@ -31,6 +31,7 @@ from repowise.core.analysis.health.refactoring.serving import (
     DEFAULT_VIEW,
     parse_query,
 )
+from repowise.core.analysis.health.refactoring_summary import RETIRED_NOTE, is_retired
 from repowise.core.persistence import crud
 from repowise.core.persistence.crud.analysis.refactoring import ALLOWED_STATUSES, gated_plan_counts
 from repowise.server.deps import get_db_session, verify_api_key
@@ -272,10 +273,15 @@ async def get_refactoring_opportunity_prompt(
     if not detail.get("found"):
         raise HTTPException(status_code=404, detail="Unknown opportunity id")
     text = render_opportunity(detail, flavor, repo.name)
-    note = preview_label(
-        "refactoring", detail.get("file_path") or "", detail.get("lead_refactoring_type")
-    )
+    note = _prompt_preview(detail, detail.get("lead_refactoring_type"))
     return AgentPromptResponse.labelled(flavor, text, note)
+
+
+def _prompt_preview(detail: dict[str, Any], kind: str | None) -> str | None:
+    # A retired kind's prompt asks for nothing, so no measurement note closes it.
+    if detail.get("retired"):
+        return None
+    return preview_label("refactoring", detail.get("file_path") or "", kind)
 
 
 @router.patch(
@@ -304,6 +310,8 @@ async def update_refactoring_opportunity_state(
             status_code=404, detail=f"refactoring opportunity not found: {opportunity_id}"
         )
     row, updated = result
+    if is_retired(row.lead_refactoring_type):
+        raise HTTPException(status_code=409, detail=RETIRED_NOTE)
     if not updated:
         # The opportunity exists but none of its steps could be written, so
         # nothing was decided. Saying 200 here would report the caller's own
@@ -368,7 +376,7 @@ async def get_refactoring_plan(
 ) -> RefactoringPlanDetailResponse:
     """One plan + its blast radius detail (deep-link / drill-down target)."""
     detail, public_id = await _plan_detail(session, repo_id, suggestion_id)
-    if include == "recipe":
+    if include == "recipe" and not detail.get("retired"):
         detail["recipe"] = build_recipe({**detail, "id": public_id})
     (detail,) = label_previews("refactoring", [detail], kind="refactoring_type")
     return RefactoringPlanDetailResponse(**detail)
@@ -408,7 +416,7 @@ async def get_refactoring_plan_prompt(
     repo = await _repository(session, repo_id)
     detail, public_id = await _plan_detail(session, repo_id, suggestion_id)
     text = render_plan({**detail, "id": public_id}, flavor, repo.name)
-    note = preview_label("refactoring", detail.get("file_path") or "", detail.get("refactoring_type"))
+    note = _prompt_preview(detail, detail.get("refactoring_type"))
     return AgentPromptResponse.labelled(flavor, text, note)
 
 
@@ -433,7 +441,9 @@ async def update_refactoring_plan_status(
         session, repo_id, suggestion_id, payload.status
     )
     if row is None:
-        raise HTTPException(status_code=404, detail=f"refactoring plan not found: {suggestion_id}")
+        # Unknown (404 here), or of a retired kind, whose row no one writes.
+        detail, _ = await _plan_detail(session, repo_id, suggestion_id)
+        raise HTTPException(status_code=409, detail=detail["note"])
     await session.commit()
     return {
         "id": row.id,
@@ -484,6 +494,8 @@ async def generate_refactoring_code(
     row = await crud.get_refactoring_suggestion(session, repo_id, suggestion_id)
     if row is None:
         raise HTTPException(status_code=404, detail=f"refactoring plan not found: {suggestion_id}")
+    if is_retired(row.refactoring_type):
+        raise HTTPException(status_code=409, detail=RETIRED_NOTE)
     recommendation = await _service(session, repo_id).plan_recommendation(row)
     sug = recommendation.suggestion
     detail = {**recommendation.detail_dict(), "id": row.public_id or row.id}

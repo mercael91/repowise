@@ -18,6 +18,7 @@ from repowise.core.analysis.health.refactoring.recipe import (
     label,
     verify_check,
 )
+from repowise.core.analysis.health.refactoring_summary import RETIRED_NOTE
 from repowise.core.ci.markdown import longest_backtick_run
 
 from .fix_and_verify import measure_lines
@@ -289,7 +290,10 @@ def _plan_sections(
 def render_plan(
     detail: Mapping[str, Any], flavor: str = "generic", repo_name: str | None = None
 ) -> str:
-    """One plan (its detail dict) as the prompt an agent starts from."""
+    """One plan (its detail dict) as the prompt an agent starts from; a plan of a
+    retired kind asks for no edit."""
+    if detail.get("retired"):
+        return f"{RETIRED_NOTE}\n"
     recipe = build_recipe(detail)
     return join_sections(
         [
@@ -497,7 +501,10 @@ def _edit_rules(steps: list[Any], plans: Mapping[Any, Any]) -> list[str]:
 def render_opportunity(
     detail: Mapping[str, Any], flavor: str = "generic", repo_name: str | None = None
 ) -> str:
-    """One composed opportunity (its detail dict, plans included) as a prompt."""
+    """One composed opportunity (its detail dict, plans included) as a prompt; one
+    led by a retired kind asks for no edit."""
+    if detail.get("retired"):
+        return f"{RETIRED_NOTE}\n"
     oid = detail["opportunity_id"]
     plans = {p.get("id"): p for p in detail.get("plans") or []}
     steps = detail.get("steps") or []

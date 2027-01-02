@@ -4915,6 +4915,9 @@ export interface RefactoringOpportunityDetailResponse {
   plans?: Record<string, unknown>[] | null;
   ordering_note?: string | null;
   preview?: string | null;
+  retired?: boolean | null;
+  note?: string | null;
+  current_id?: string | null;
 }
 
 /** What one opportunity-level triage decision wrote. */
@@ -4964,6 +4967,10 @@ export interface RefactoringPlanDetailResponse {
   risks?: PlanRiskResponse[] | null;
   recipe?: Record<string, unknown> | null;
   payoff?: PlanPayoffResponse | null;
+  retired?: boolean | null;
+  status?: string | null;
+  note?: string | null;
+  current_id?: string | null;
 }
 
 /**

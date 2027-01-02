@@ -691,7 +691,7 @@ One ranked queue across refactoring, performance and code-shape work, the same o
 - `refactoring_summary` rolls up by type, effort, confidence and lifecycle.
 - `opportunity_id="refop..."` returns full steps, member plans, validation, `next_actions`, `found`, and `status` (`open`, `acknowledged`, `resolved`, `false_positive`). `only=["refactoring_evidence"]` + `cursor` pages evidence.
 - `refactoring_plans` (only when named in `only`): up to 25 a page. Row: `id` (for `plan_id` and `generate_refactoring_code`), `refactoring_type`, `file_path`, `target_symbol`, `line_start`, `line_end`, `effort_bucket`, `confidence`, `impact_delta`, `source_biomarker`, `opportunity_id`, `classification`, `relocated_by`, `relocates`. Empty: `refactoring_plans_status.reason` `no_applicable_findings`, `plan_analysis_indeterminate`, `no_eligible_targets` or `analysis_unavailable`.
-- `plan_id=...` returns the full plan with `evidence`, `blast_radius`, validation, and `payoff` when resolved. See [REFACTORING.md](../layers/REFACTORING.md).
+- `plan_id=...` returns the full plan with `evidence`, `blast_radius`, validation, and `payoff` when resolved. A kind no longer suggested answers `retired: true`, `status: "retired"`, a `note` and an empty `plan`. See [REFACTORING.md](../layers/REFACTORING.md).
 
 ### Performance
 

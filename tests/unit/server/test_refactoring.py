@@ -228,7 +228,7 @@ async def test_type_filter_narrows_plans_but_keeps_summary(client: AsyncClient, 
     assert body["summary"]["total"] == 4
 
 
-async def test_targets_filter_performance_plans_without_redefining_rank(
+async def test_targets_list_performance_plans_only_when_asked_for(
     client: AsyncClient, app
 ) -> None:
     repo_id = await _seed(client, app)
@@ -257,20 +257,16 @@ async def test_targets_filter_performance_plans_without_redefining_rank(
         )
         await session.commit()
 
-    all_plans = (await client.get(f"/api/repos/{repo_id}/refactoring/targets")).json()
-    performance = (
-        await client.get(
-            f"/api/repos/{repo_id}/refactoring/targets",
-            params={"refactoring_type": "performance_fix"},
-        )
-    ).json()
-    expected = next(
-        item for item in all_plans["plans"] if item["refactoring_type"] == "performance_fix"
-    )
-    assert performance["plans"] == [expected]
-    assert {"type": "performance_fix", "count": 1} in performance["summary"]["by_type"]
-    assert expected["impact_delta"] == 0.0
-    assert expected["benefit"] > 0
+    url = f"/api/repos/{repo_id}/refactoring/targets"
+    everything = (await client.get(url)).json()
+    performance = (await client.get(url, params={"refactoring_type": "performance_fix"})).json()
+    assert "performance_fix" not in {p["refactoring_type"] for p in everything["plans"]}
+    assert "performance_fix" not in {c["type"] for c in everything["summary"]["by_type"]}
+    assert performance["summary"] == everything["summary"]
+    (plan,) = performance["plans"]
+    assert plan["refactoring_type"] == "performance_fix"
+    assert plan["impact_delta"] == 0.0
+    assert plan["benefit"] > 0
 
 
 async def test_file_path_filter_narrows_plans_but_keeps_summary(client: AsyncClient, app) -> None:
@@ -614,6 +610,19 @@ async def test_generate_code_disabled_returns_403(client: AsyncClient, app) -> N
     repo_id, sid = await _seed_enrich_repo(client, app, enabled=False)
     resp = await client.post(f"/api/repos/{repo_id}/refactoring/{sid}/generate-code", json={})
     assert resp.status_code == 403
+
+
+async def test_generate_code_refuses_a_retired_kind(
+    client: AsyncClient, app, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from repowise.core.analysis.health import refactoring_summary
+
+    calls = _stub_chat_resolver(monkeypatch)
+    repo_id, sid = await _seed_enrich_repo(client, app, enabled=True)
+    monkeypatch.setattr(refactoring_summary, "RETIRED_KINDS", frozenset({"extract_class"}))
+    resp = await client.post(f"/api/repos/{repo_id}/refactoring/{sid}/generate-code", json={})
+    assert (resp.status_code, resp.json()["detail"]) == (409, refactoring_summary.RETIRED_NOTE)
+    assert calls == []
 
 
 async def test_generate_code_unknown_id_404(client: AsyncClient, app) -> None:

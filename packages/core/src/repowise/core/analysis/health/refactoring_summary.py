@@ -9,7 +9,18 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from repowise.core.analysis.health.rows import field, json_field
+from repowise.core.analysis.health.rows import detail_map, field, json_field
+
+#: Kinds no longer suggested; one entry here retires a kind once its detector is gone.
+#: Its stored rows stay as they are: no list, count or queue reads them and no writer
+#: touches them, because a kind that left is not work anybody finished. Read it through
+#: :func:`is_retired` and, in SQL, ``crud.analysis.shown.offered``.
+RETIRED_KINDS: frozenset[str] = frozenset()
+
+RETIRED_NOTE = "We no longer suggest this kind of change. Nothing was marked as done."
+
+#: What opening the id of a retired plan or opportunity says, over its detail.
+RETIRED_ANSWER: dict[str, Any] = {"status": "retired", "retired": True, "note": RETIRED_NOTE}
 
 #: Plans an opportunity carries as evidence, never as a step: a cycle names
 #: edges to cut but not which symbols cross them.
@@ -31,6 +42,56 @@ HEALTH_RECOVERY_MIN = 0.1
 #: A plan's health gain is negligible below this ``impact_delta``. Overlaps the
 #: recovery band by design: the two chips answer different questions.
 NEGLIGIBLE_HEALTH_BELOW = 0.5
+
+
+def is_retired(kind: str | None) -> bool:
+    return kind in RETIRED_KINDS
+
+
+def offered_details(row: Any) -> dict[str, Any]:
+    """An opportunity's details without the steps and evidence of retired kinds,
+    which a row composed before the kind left still holds."""
+    details = detail_map(row)
+    if not RETIRED_KINDS:
+        return details
+    kept = {
+        key: [item for item in details[key] if not is_retired(item.get("refactoring_type"))]
+        for key in ("steps", "evidence")
+        if details.get(key)
+    }
+    if "steps" in kept:
+        # A step an offered one waits for stays named; a retired one moves nothing.
+        gone = {
+            step.get("plan_id"): step.get("relocated_by")
+            for step in details["steps"]
+            if is_retired(step.get("refactoring_type"))
+        }
+
+        def offered_mover(mover: Any) -> Any:
+            for _ in gone:
+                mover = gone.get(mover, mover)
+            return mover
+
+        kept["steps"] = [
+            {**step, "relocated_by": offered_mover(step["relocated_by"])}
+            if step.get("relocated_by") in gone
+            else step
+            for step in kept["steps"]
+        ]
+    return {**details, **kept}
+
+
+def offered_step_counts(details: dict[str, Any]) -> dict[str, int]:
+    """The stored step columns over what :func:`offered_details` kept."""
+    steps = details.get("steps") or []
+    mechanical = sum(
+        (step.get("applicability") or {}).get("classification") == "mechanical" for step in steps
+    )
+    return {
+        "step_count": len(steps),
+        "mechanical_steps": mechanical,
+        "judgment_steps": len(steps) - mechanical,
+    }
 
 
 def groups_named(plan: dict[str, Any]) -> bool | None:
@@ -93,8 +154,14 @@ __all__ = [
     "GROUPING_TYPES",
     "HEALTH_RECOVERY_MIN",
     "NEGLIGIBLE_HEALTH_BELOW",
+    "RETIRED_ANSWER",
+    "RETIRED_KINDS",
+    "RETIRED_NOTE",
     "STRUCTURAL_TYPES",
     "groups_named",
+    "is_retired",
     "needs_design",
+    "offered_details",
+    "offered_step_counts",
     "summarize_plans",
 ]

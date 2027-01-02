@@ -16,9 +16,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from repowise.core.analysis.finding_registry import gate_for
-from repowise.core.analysis.health import queue_rules
+from repowise.core.analysis.health import queue_rules, refactoring_summary
 from repowise.core.analysis.health.effort import EFFORT_ORDER
 from repowise.core.analysis.health.queue_rules import Facet, FilterRule, SortKeys
+from repowise.core.analysis.health.refactoring_summary import (
+    is_retired,
+    offered_details,
+    offered_step_counts,
+)
 from repowise.core.analysis.health.rows import detail_map, field
 from repowise.core.ingestion.languages.registry import REGISTRY
 
@@ -67,6 +72,9 @@ _TYPES = (
     "move_method",
     "split_file",
 )
+
+#: In the stored summary: the kinds its counts left out. Never served.
+RETIRED_KEY = "retired_kinds"
 
 UNAVAILABLE: dict[str, Any] = {
     "status": "unavailable",
@@ -260,7 +268,10 @@ def parse_query(
         resolved_scope = "all"  # Fix first reads open opportunities only.
     return (
         RefactoringQuery(
-            lead_types=admit_many("refactoring_type", lead_type, _TYPES),
+            # A retired kind is a known name: asked for, it matches no row.
+            lead_types=admit_many(
+                "refactoring_type", lead_type, (*_TYPES, *refactoring_summary.RETIRED_KINDS)
+            ),
             status=resolved_status,
             confidence=admit("confidence", confidence, _CONFIDENCES),
             effort=admit("effort", effort, EFFORT_ORDER),
@@ -305,6 +316,12 @@ def evidence_block(
     return block
 
 
+def summary_predates_retirement(row: Any) -> bool:
+    """Whether the stored summary counted plans of a kind retired since."""
+    counted_without = _loads_dict(field(row, "summary_json")).get(RETIRED_KEY) or []
+    return not set(counted_without) >= refactoring_summary.RETIRED_KINDS
+
+
 def _gated_lead(lead: Any, include_unverified: bool) -> bool:
     """True when the stored lead sits on a file a language gate holds back."""
     return bool(
@@ -312,6 +329,10 @@ def _gated_lead(lead: Any, include_unverified: bool) -> bool:
         and not include_unverified
         and gate_for("refactoring", lead.get("file_path") or "", lead.get("lead_refactoring_type"))
     )
+
+
+def _retired_lead(lead: Any) -> bool:
+    return bool(lead) and is_retired(lead.get("lead_refactoring_type"))
 
 
 def summary_payload(row: Any | None, *, include_unverified: bool = False) -> dict[str, Any]:
@@ -324,7 +345,9 @@ def summary_payload(row: Any | None, *, include_unverified: bool = False) -> dic
     if row is None:
         return dict(UNAVAILABLE)
     payload = _loads_dict(field(row, "summary_json"))
-    if _gated_lead(payload.get("lead"), include_unverified):
+    payload.pop(RETIRED_KEY, None)
+    lead = payload.get("lead")
+    if _retired_lead(lead) or _gated_lead(lead, include_unverified):
         payload["lead"] = None
     payload["status"] = "available"
     payload["refactoring_model_version"] = field(row, "refactoring_model_version")
@@ -333,11 +356,16 @@ def summary_payload(row: Any | None, *, include_unverified: bool = False) -> dic
 
 
 def directive_from_summary(
-    row: Any | None, *, include_unverified: bool = False, served_total: int | None = None
+    row: Any | None,
+    *,
+    include_unverified: bool = False,
+    served_total: int | None = None,
+    served_lead: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The Level-0 lead from the stored summary row: one opportunity, and the
     exact call that opens it. ``served_total`` is how many open opportunities
-    the lists hold; without it the stored count stands."""
+    the lists hold, ``served_lead`` the lead with its steps as they are served;
+    without them the stored figures stand."""
     if row is None:
         return dict(UNAVAILABLE)
     payload = _loads_dict(field(row, "summary_json"))
@@ -345,6 +373,16 @@ def directive_from_summary(
     total = (
         int(payload.get("opportunities_total") or 0) if served_total is None else served_total
     )
+    if total and _retired_lead(lead):
+        return {
+            "status": "clear",
+            "reason": "lead_retired",
+            "detail": (
+                "The stored lead is a kind of change no longer suggested; "
+                "the next `repowise update` names another."
+            ),
+            "opportunities_total": total,
+        }
     if _gated_lead(lead, include_unverified):
         # Deliberate shortcut: the finalizer stores one lead, so a gated lead
         # is withheld rather than replaced by the best shown opportunity.
@@ -358,7 +396,7 @@ def directive_from_summary(
             ),
             "opportunities_total": total,
         }
-    if not lead:
+    if not lead or _retired_lead(lead):
         # The finalizer never leads with a test file, so opportunities
         # without a lead are all in tests; none served means none is open.
         return {
@@ -371,6 +409,7 @@ def directive_from_summary(
             ),
             "opportunities_total": total,
         }
+    lead = {**lead, **(served_lead or {})}
     addresses = lead.get("addresses_primary_problem")
     directive: dict[str, Any] = {
         "status": "available",
@@ -464,14 +503,22 @@ _ROW_FIELDS = (
 )
 
 
+def _recounted(details: dict[str, Any]) -> dict[str, int]:
+    """The step columns, where a retired kind may have left the row's steps."""
+    if not refactoring_summary.RETIRED_KINDS or not details.get("steps"):
+        return {}
+    return offered_step_counts(details)
+
+
 def serialize(
     row: Any, *, steps_limit: int | None = None, evidence_limit: int = 0
 ) -> dict[str, Any]:
     """One queue row: its columns, rank explanation, and optional step/evidence heads."""
-    details = detail_map(row)
+    details = offered_details(row)
     steps = list(details.get("steps") or [])
     evidence = list(details.get("evidence") or [])
     payload: dict[str, Any] = {name: field(row, name) for name in _ROW_FIELDS}
+    payload.update(_recounted(details))
     payload["recoverable_health"] = round(float(field(row, "recoverable_health")), 3)
     payload["rank_score"] = round(float(field(row, "rank_score")), 4)
     payload["rank_position"] = field(row, "rank_position")
@@ -579,6 +626,7 @@ __all__ = [
     "FACETS",
     "FACET_FIELDS",
     "FILTERS",
+    "RETIRED_KEY",
     "SCOPES",
     "SORTS",
     "UNAVAILABLE",
@@ -596,5 +644,6 @@ __all__ = [
     "sort_keys",
     "stored_validation",
     "summary_payload",
+    "summary_predates_retirement",
     "validation_from_profile",
 ]

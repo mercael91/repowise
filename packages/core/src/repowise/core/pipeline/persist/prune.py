@@ -317,6 +317,7 @@ async def _resolve_plans_of_deleted_files(
     from sqlalchemy import select
 
     from repowise.core.persistence.crud import PayoffContext, upsert_refactoring_suggestions
+    from repowise.core.persistence.crud.analysis.shown import offered
     from repowise.core.persistence.models import RefactoringSuggestion
 
     live_plan_paths = await session.execute(
@@ -324,6 +325,7 @@ async def _resolve_plans_of_deleted_files(
         .where(
             RefactoringSuggestion.repository_id == repo_id,
             RefactoringSuggestion.status.in_(("open", "acknowledged")),
+            offered(RefactoringSuggestion.refactoring_type),
         )
         .distinct()
     )

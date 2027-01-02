@@ -73,6 +73,7 @@ _QUERIES = [
     ("targets", {"min_confidence": "medium", "file_path": "pkg/leaf.py"}),
     ("targets", {"view": "file_spread", "refactoring_type": "structural"}),
     ("targets", {"min_confidence": "medium", "view": "file_spread"}),
+    ("targets", {"refactoring_type": "performance_fix"}),
 ]
 
 
@@ -135,7 +136,18 @@ async def test_stored_rank_answers_every_query_as_live_ranking_did(
     live = await _answers(client, repo_id)
 
     assert stored == live
-    assert len(stored[0]["plans"]) == 7
+    assert len(stored[0]["plans"]) == 6
+    assert [p["refactoring_type"] for p in stored[-1]["plans"]] == ["performance_fix"]
+
+
+async def test_performance_plans_asked_for_beside_another_kind_leave_it_in(client, app) -> None:
+    repo_id = await _seed_ranked(client, app)
+    asked = {"extract_method", "performance_fix"}
+    async with app.state.session_factory() as session:
+        rows = await crud.analysis.ranked_refactoring_suggestions(
+            session, repo_id, filters={"refactoring_types": tuple(asked)}
+        )
+    assert {row.refactoring_type for row in rows} == asked
 
 
 async def test_a_plan_finalize_did_not_rank_sends_the_list_live(

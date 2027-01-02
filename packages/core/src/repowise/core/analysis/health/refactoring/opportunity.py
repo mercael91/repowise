@@ -61,7 +61,7 @@ from ..effort import EFFORT_ORDER
 from ..gain import FileGains, removal_gain
 from ..refactoring_summary import ADVISORY_TYPES, needs_design
 from ..rows import field
-from .extract_helper import ACTIVE_CO_CHANGE
+from .graph_signals import ACTIVE_CO_CHANGE
 from .identity import REFACTORING_MODEL_VERSION, assign_public_ids, stable_id
 from .models import RECOVERED_SHARE, RefactoringSuggestion, shown_evidence
 from .opportunity_rank import (

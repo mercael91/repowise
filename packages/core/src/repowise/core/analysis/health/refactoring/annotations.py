@@ -25,7 +25,7 @@ from repowise.core.ingestion.languages.registry import REGISTRY
 
 from ....co_change import parse_partners
 from ..queue.eligibility import DeadSpan, dead_spans, dead_target
-from .extract_helper import ACTIVE_CO_CHANGE
+from .graph_signals import ACTIVE_CO_CHANGE
 from .models import RefactoringSuggestion
 
 if TYPE_CHECKING:

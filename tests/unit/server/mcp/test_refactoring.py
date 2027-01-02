@@ -136,3 +136,21 @@ async def test_generate_code_unknown_id(factory, _mcp_globals) -> None:
 
     result = await generate_refactoring_code("deadbeef")
     assert result["error"] == "not_found"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_generate_code_refuses_a_retired_kind(
+    factory, _mcp_globals, monkeypatch, enabled
+) -> None:
+    from repowise.core.analysis.health import refactoring_summary
+    from repowise.server.mcp_server import generate_refactoring_code
+
+    repo_dir, sid = await _setup(factory, enabled=enabled)
+    _mcp_globals._session_factory = factory
+    _mcp_globals._repo_path = str(repo_dir)
+    monkeypatch.setattr(refactoring_summary, "RETIRED_KINDS", frozenset({"extract_class"}))
+
+    result = await generate_refactoring_code(sid)
+    assert result["error"] == refactoring_summary.RETIRED_NOTE
+    assert "plan" not in result

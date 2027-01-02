@@ -37,6 +37,10 @@ from sqlalchemy import select
 
 from repowise.core.analysis.health.effort import effort_bucket
 from repowise.core.analysis.health.grading import format_score
+from repowise.core.analysis.health.refactoring_summary import (
+    offered_details,
+    offered_step_counts,
+)
 from repowise.core.ingestion.languages.registry import REGISTRY
 from repowise.core.report.first_look.model import (
     Item,
@@ -616,12 +620,14 @@ def _refactor_lead(fix: Any, plans: _Plans) -> tuple[str | None, str | None, dic
     opp = plans.opportunities.get(fix.source.opportunity_id or "")
     if opp is not None:
         # ``health --plan`` opens a plan, so the command names the lead plan.
-        lead = _lead_plan_id(opp.details_json)
+        details = offered_details(opp)
+        steps = details.get("steps")
+        counts = offered_step_counts(details)
         plan = _plan(
-            lead or opp.opportunity_id,
+            _lead_plan_id(steps or ()) or opp.opportunity_id,
             opp.lead_refactoring_type,
-            opp.step_count,
-            bool(opp.judgment_steps),
+            counts["step_count"] if steps is not None else opp.step_count,
+            bool(counts["judgment_steps"] if steps is not None else opp.judgment_steps),
         )
         return opp.lead_biomarker, opp.lead_refactoring_type, plan
     row = next((plans.plans[p] for p in fix.source.plan_ids if p in plans.plans), None)
@@ -635,9 +641,8 @@ def _refactor_lead(fix: Any, plans: _Plans) -> tuple[str | None, str | None, dic
     )
 
 
-def _lead_plan_id(details_json: Any) -> str | None:
-    """The first member plan id an opportunity's details list."""
-    steps = _details(details_json).get("steps") or ()
+def _lead_plan_id(steps: Iterable[Any]) -> str | None:
+    """The first member plan id among an opportunity's *steps*."""
     return next(
         (str(s["plan_id"]) for s in steps if isinstance(s, dict) and s.get("plan_id")), None
     )
@@ -759,6 +764,7 @@ async def _fix_first(c: _Collector) -> None:
 
 async def _structure(c: _Collector) -> None:
     """Split File, Extract Class and Break Cycle plans, high confidence, cleared types."""
+    from repowise.core.persistence.crud.analysis.shown import offered
     from repowise.core.persistence.models import RefactoringSuggestion as S
 
     # Columns, not entities: a plan's evidence, blast radius and rank JSON are
@@ -780,6 +786,7 @@ async def _structure(c: _Collector) -> None:
                 S.repository_id == c.report.repository_id,
                 S.status.in_(_UNRESOLVED),
                 S.refactoring_type.in_(sorted(STRUCTURE_TYPES)),
+                offered(S.refactoring_type),
             )
         )
     ).all()

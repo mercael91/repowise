@@ -18,12 +18,19 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from sqlalchemy import Select, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
+from ....analysis.health import refactoring_summary
+from ....analysis.health.refactoring_summary import (
+    is_retired,
+    needs_design,
+    offered_details,
+    offered_step_counts,
+)
 from ....test_paths import is_test_related_path
 from ...models import (
     HealthFinding,
@@ -36,7 +43,7 @@ from ...models import (
 from ...sql import order_by, rule_predicate
 from ._notes import KEEP
 from .plain_rows import plain_rows
-from .shown import gated_counts, ungated
+from .shown import gated_counts, names_retired, offered, ungated
 
 if TYPE_CHECKING:
     from ....analysis.health.refactoring.opportunity import (
@@ -327,6 +334,7 @@ async def recount_plan_callers(
             RefactoringSuggestion.repository_id == repository_id,
             RefactoringSuggestion.status.in_(tuple(_LIVE_PLAN_STATUSES)),
             RefactoringSuggestion.refactoring_type.in_((*SUMMED_CALLERS, "extract_class")),
+            offered(RefactoringSuggestion.refactoring_type),
         )
     )
     moved = 0
@@ -417,7 +425,6 @@ async def finalize_refactoring_opportunities(
         compose_opportunities,
         opportunity_status,
     )
-    from ....analysis.health.refactoring_summary import needs_design
 
     plan_rows = list(
         (
@@ -425,6 +432,7 @@ async def finalize_refactoring_opportunities(
                 select(RefactoringSuggestion).where(
                     RefactoringSuggestion.repository_id == repository_id,
                     RefactoringSuggestion.refactoring_type != _PERF_TYPE,
+                    offered(RefactoringSuggestion.refactoring_type),
                 )
             )
         )
@@ -633,8 +641,13 @@ async def _reconcile_opportunities(
         # A person's decision stands. Both terminal states mean "nobody will
         # compose this again", so an uncomposed row is expected in either case -
         # but they are different claims, and auto-resolving a dismissal would
-        # quietly restate "this was never real" as "this got done".
-        if key not in seen and row.status not in _DECIDED_STATUSES:
+        # quietly restate "this was never real" as "this got done". A retired
+        # kind is left as it was: no list reads it, and nobody finished it.
+        if (
+            key not in seen
+            and row.status not in _DECIDED_STATUSES
+            and not is_retired(row.lead_refactoring_type)
+        ):
             row.status = "resolved"
             row.updated_at = now
     # Same rule for every row an older model minted, in one statement. Left
@@ -646,6 +659,7 @@ async def _reconcile_opportunities(
             RefactoringOpportunity.repository_id == repository_id,
             RefactoringOpportunity.refactoring_model_version != REFACTORING_MODEL_VERSION,
             RefactoringOpportunity.status.not_in(tuple(_DECIDED_STATUSES)),
+            offered(RefactoringOpportunity.lead_refactoring_type),
         )
         .values(status="resolved", updated_at=now)
     )
@@ -664,11 +678,12 @@ async def _write_summary(
     analyzed_commit: str | None,
 ) -> None:
     from ....analysis.health.refactoring.identity import REFACTORING_MODEL_VERSION
+    from ....analysis.health.refactoring.serving import RETIRED_KEY
 
-    payload = json.dumps(
-        _summary_payload(opportunities, statuses, lead_details, plan_ids, design_plan_ids),
-        separators=(",", ":"),
-    )
+    summary = _summary_payload(opportunities, statuses, lead_details, plan_ids, design_plan_ids)
+    if refactoring_summary.RETIRED_KINDS:
+        summary[RETIRED_KEY] = sorted(refactoring_summary.RETIRED_KINDS)
+    payload = json.dumps(summary, separators=(",", ":"))
     row = await session.get(RefactoringSummary, repository_id)
     if row is None:
         row = RefactoringSummary(repository_id=repository_id)
@@ -699,6 +714,7 @@ def _served_rows(repository_id: str, *, include_unverified: bool = False) -> lis
     return [
         RefactoringOpportunity.repository_id == repository_id,
         RefactoringOpportunity.refactoring_model_version == REFACTORING_MODEL_VERSION,
+        offered(RefactoringOpportunity.lead_refactoring_type),
         ungated(
             "refactoring",
             RefactoringOpportunity.file_path,
@@ -741,6 +757,7 @@ async def gated_opportunity_counts(
         RefactoringOpportunity.repository_id == repository_id,
         RefactoringOpportunity.refactoring_model_version == REFACTORING_MODEL_VERSION,
         RefactoringOpportunity.status == status,
+        offered(RefactoringOpportunity.lead_refactoring_type),
         kind_col=RefactoringOpportunity.lead_refactoring_type,
         include_unverified=include_unverified,
     )
@@ -810,7 +827,8 @@ async def refactoring_step_counts(
     **filters: Any,
 ) -> list[tuple[str, int]]:
     """Each matching opportunity's id and step count, in *order*: one narrow read,
-    so a page of plans is located without decoding any details."""
+    so a page of plans is located without decoding any details but those that
+    still hold a step of a retired kind."""
     from ....analysis.health.refactoring.serving import sort_keys
 
     rows = await session.execute(
@@ -818,7 +836,45 @@ async def refactoring_step_counts(
         .where(*_opportunity_filters(repository_id, **filters))
         .order_by(*order_by(RefactoringOpportunity, sort_keys(order)))
     )
-    return [(opportunity_id, int(steps or 0)) for opportunity_id, steps in rows.all()]
+    recounted = await _recounted_steps(session, _opportunity_filters(repository_id, **filters))
+    return [
+        (
+            opportunity_id,
+            recounted[opportunity_id].served["step_count"]
+            if opportunity_id in recounted
+            else int(steps or 0),
+        )
+        for opportunity_id, steps in rows.all()
+    ]
+
+
+class _Recount(NamedTuple):
+    served: dict[str, int]
+    stored: dict[str, int]
+
+
+async def _recounted_steps(session: AsyncSession, where: list[Any]) -> dict[str, _Recount]:
+    """The step columns of the matching rows composed before a kind in them was
+    retired, as their detail serves them, by opportunity id."""
+    if not refactoring_summary.RETIRED_KINDS:
+        return {}
+    o = RefactoringOpportunity
+    rows = await session.execute(
+        select(
+            o.opportunity_id,
+            o.details_json,
+            o.step_count,
+            o.mechanical_steps,
+            o.judgment_steps,
+        ).where(*where, names_retired(o.details_json))
+    )
+    out = {}
+    for row in rows.all():
+        served = offered_step_counts(offered_details(row))
+        out[row.opportunity_id] = _Recount(
+            served, {name: int(getattr(row, name) or 0) for name in served}
+        )
+    return out
 
 
 async def refactoring_opportunities_by_id(
@@ -891,6 +947,8 @@ async def update_refactoring_opportunity_status(
     indexed read filters on - leaving it for the next index would hide a
     dismissed opportunity from nothing at all. Returns ``None`` for an unknown
     id, and raises ``ValueError`` for a status outside the triage vocabulary.
+
+    An opportunity led by a retired kind is left as it is, and so is a step of one.
     """
     from ....analysis.health.refactoring.opportunity import roll_up_status
     from .refactoring import ALLOWED_STATUSES, update_refactoring_suggestion_status
@@ -901,21 +959,11 @@ async def update_refactoring_opportunity_status(
     if row is None:
         return None
 
-    # Stored as a JSON string, like every other ``*_json`` column.
-    raw = row.details_json
-    details: dict[str, Any] = {}
-    if isinstance(raw, str) and raw:
-        try:
-            loaded = json.loads(raw)
-        except ValueError:
-            loaded = None
-        if isinstance(loaded, dict):
-            details = loaded
-    elif isinstance(raw, dict):
-        details = raw
+    if is_retired(row.lead_refactoring_type):
+        return row, 0
     plan_ids = [
         step.get("plan_id")
-        for step in details.get("steps", [])
+        for step in offered_details(row).get("steps", [])
         if isinstance(step, dict) and step.get("plan_id")
     ]
     states: list[str] = []
@@ -953,6 +1001,66 @@ async def get_refactoring_summary(
     return await session.get(RefactoringSummary, repository_id)
 
 
+async def _holds_retired(session: AsyncSession, repository_id: str) -> bool:
+    """Whether any stored plan is of a retired kind."""
+    p = RefactoringSuggestion
+    found = await session.execute(
+        select(p.id)
+        .where(
+            p.repository_id == repository_id,
+            p.refactoring_type.in_(sorted(refactoring_summary.RETIRED_KINDS)),
+        )
+        .limit(1)
+    )
+    return found.first() is not None
+
+
+async def _offered_inventory(session: AsyncSession, repository_id: str) -> dict[str, int]:
+    """The summary's plan counts over the kinds still offered, from the rows.
+
+    Ceiling: decodes every live opportunity per call. Read only while the stored
+    summary is older than the retirement of a kind the repository holds; the
+    next update ends that.
+    """
+    from ....analysis.health.refactoring.identity import REFACTORING_MODEL_VERSION
+
+    p, o = RefactoringSuggestion, RefactoringOpportunity
+    plans = (
+        await session.execute(
+            select(p.public_id, p.refactoring_type, p.plan_json).where(
+                p.repository_id == repository_id,
+                p.status.in_(tuple(_LIVE_PLAN_STATUSES)),
+                p.refactoring_type != _PERF_TYPE,
+                offered(p.refactoring_type),
+                p.public_id.is_not(None),
+            )
+        )
+    ).all()
+    rows = (
+        await session.execute(
+            select(o.status, o.details_json).where(
+                o.repository_id == repository_id,
+                o.refactoring_model_version == REFACTORING_MODEL_VERSION,
+                o.status.in_(tuple(_LIVE_PLAN_STATUSES)),
+                offered(o.lead_refactoring_type),
+            )
+        )
+    ).all()
+    claimed: set[str | None] = set()
+    evidence_total = 0
+    for row in rows:
+        details = offered_details(row)
+        evidence = details.get("evidence") or []
+        claimed |= {item.get("plan_id") for item in (*(details.get("steps") or []), *evidence)}
+        evidence_total += len(evidence) if row.status == "open" else 0
+    return {
+        "plans_total": len(plans),
+        "evidence_total": evidence_total,
+        "unattached_plans_total": len({plan.public_id for plan in plans} - claimed),
+        "design_total": sum(needs_design(plan) for plan in plans),
+    }
+
+
 async def served_refactoring_rollup(
     session: AsyncSession, repository_id: str, *, include_unverified: bool = False
 ) -> dict[str, Any]:
@@ -962,21 +1070,34 @@ async def served_refactoring_rollup(
     The stored counts include what a gate holds back (test files, say) and
     predate triage since the index, so a headline read from them alone names
     more work than any list holds. The plan inventory (``plans_total`` and its
-    evidence, unattached and design shares) stays as the index wrote it.
+    evidence, unattached and design shares) stays as the index wrote it, unless
+    a kind it counts was retired since.
     """
     from ....analysis.health.refactoring.identity import REFACTORING_MODEL_VERSION
-    from ....analysis.health.refactoring.serving import UNAVAILABLE, summary_payload
-
-    payload = summary_payload(
-        await get_refactoring_summary(session, repository_id),
-        include_unverified=include_unverified,
+    from ....analysis.health.refactoring.serving import (
+        UNAVAILABLE,
+        summary_payload,
+        summary_predates_retirement,
     )
+
+    stored = await get_refactoring_summary(session, repository_id)
+    payload = summary_payload(stored, include_unverified=include_unverified)
     if payload["status"] != "available":
         return payload
     if payload["refactoring_model_version"] != REFACTORING_MODEL_VERSION:
         # The lists serve no row of an older model, so zero here would read as
         # "nothing to do" rather than "not analysed yet".
         return dict(UNAVAILABLE)
+    served = _served_rows(repository_id, include_unverified=include_unverified)
+    recounted: dict[str, _Recount] = {}
+    if summary_predates_retirement(stored) and await _holds_retired(session, repository_id):
+        payload.update(await _offered_inventory(session, repository_id))
+        recounted = await _recounted_steps(
+            session, [*served, RefactoringOpportunity.status == "open"]
+        )
+        lead = payload.get("lead")
+        if lead and lead.get("opportunity_id") in recounted:
+            payload["lead"] = {**lead, **recounted[lead["opportunity_id"]].served}
     o = RefactoringOpportunity
     rows = await session.execute(
         select(
@@ -989,7 +1110,7 @@ async def served_refactoring_rollup(
             func.sum(o.mechanical_steps),
             func.sum(o.judgment_steps),
         )
-        .where(*_served_rows(repository_id, include_unverified=include_unverified))
+        .where(*served)
         .group_by(
             o.status,
             o.lead_refactoring_type,
@@ -1014,6 +1135,9 @@ async def served_refactoring_rollup(
         primary["unknown" if addresses is None else "yes" if addresses else "no"] += n
         mechanical += int(auto_n or 0)
         judgment += int(judged_n or 0)
+    for now, before in recounted.values():
+        mechanical += now["mechanical_steps"] - before["mechanical_steps"]
+        judgment += now["judgment_steps"] - before["judgment_steps"]
     total = by_type.total()
     return {
         **payload,
@@ -1076,6 +1200,7 @@ async def owning_refactoring_opportunity(
             .where(
                 RefactoringOpportunity.repository_id == repository_id,
                 RefactoringOpportunity.status == "open",
+                offered(RefactoringOpportunity.lead_refactoring_type),
                 RefactoringOpportunity.refactoring_model_version == REFACTORING_MODEL_VERSION,
                 RefactoringOpportunity.file_path == file_path,
             )

@@ -222,6 +222,7 @@ def _render_plan_recipe(repo_path: Path, plan_id: str, *, fmt: str) -> bool:
     from repowise.cli.helpers import repo_index_session
     from repowise.core.agent_prompts import render_plan
     from repowise.core.analysis.health.refactoring.recipe import build_recipe
+    from repowise.core.analysis.health.refactoring_summary import RETIRED_ANSWER
     from repowise.server.services.refactoring_health import RefactoringHealthService
 
     from .persist import _read_store
@@ -238,7 +239,13 @@ def _render_plan_recipe(repo_path: Path, plan_id: str, *, fmt: str) -> bool:
     if plan is None:
         return False
     if fmt == "json":
-        click.echo(json.dumps(build_recipe(plan), indent=2))
+        # A retired kind has no recipe, only the answer that says so.
+        answer = (
+            {key: plan[key] for key in ("id", *RETIRED_ANSWER)}
+            if plan.get("retired")
+            else build_recipe(plan)
+        )
+        click.echo(json.dumps(answer, indent=2))
     else:
         click.echo(render_plan(plan, repo_name=Path(repo_path).name))
     return True

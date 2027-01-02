@@ -109,7 +109,7 @@ key, MCP returns `error: "no_provider"`.
 | **Move Method** | A method that works on a parameter's class more than its own, the class it belongs in, and which parameter becomes the instance. |
 | **Break Cycle** | The smallest set of import edges to invert to break a runtime dependency cycle. Advisory: see below. |
 | **Split File** | The files an oversized module splits into, which symbols go where, and the import edits in each dependent. |
-| **Performance Fix** | One shared change for a performance problem, with the affected call sites and caller-to-sink paths. |
+| **Performance Fix** | One shared change for a performance problem, with the affected call sites and caller-to-sink paths. Listed under Performance; the plan list shows it only with `refactoring_type=performance_fix`. |
 
 Not every type applies to every language. Extract Class needs classes, so Go,
 C and COBOL get none, and C and COBOL have no methods for Move Method to move. Split File moves a file's top-level

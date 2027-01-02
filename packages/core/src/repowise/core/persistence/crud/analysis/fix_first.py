@@ -58,7 +58,7 @@ from repowise.core.analysis.health.refactoring.recommendations import (
     DEFAULT_TEST_LIMIT,
     build_validation_plan,
 )
-from repowise.core.analysis.health.rows import detail_map
+from repowise.core.analysis.health.refactoring_summary import offered_details
 from repowise.core.analysis.health.scoring import history_biomarkers
 from repowise.core.ingestion.git_indexer.function_blame import _MIN_COMMITS_FOR_BLAME
 
@@ -87,6 +87,7 @@ from ...sql import json_text
 from .plain_rows import plain_rows, row_shape
 from .refactoring import shown_plan_predicate
 from .refactoring_recommendations import repository_checkout, validation_inputs
+from .shown import offered
 
 #: Files read for plan-less finding items, by open code-shape deduction.
 #: Ceiling: a file past this rank never becomes a finding item. The queue
@@ -482,7 +483,7 @@ def _decoded(rows: list[Any]) -> list[Any]:
     for r in rows:
         values = list(r)
         at = fields.index("details")
-        values[at] = detail_map(r) if r.details_json else None
+        values[at] = offered_details(r) if r.details_json else None
         out.append(shape(*values))
     return out
 
@@ -745,6 +746,7 @@ def open_opportunities(repo_id: str) -> Any:
         o.repository_id == repo_id,
         o.status == "open",
         o.refactoring_model_version == REFACTORING_MODEL_VERSION,
+        offered(o.lead_refactoring_type),
     )
 
 

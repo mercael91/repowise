@@ -30,12 +30,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
 from ....analysis.finding_registry import excluded_types
+from ....analysis.health.refactoring_summary import is_retired
 from ...batches import chunked
 from ...models import RefactoringSuggestion, _new_uuid, _now_utc
 from ...sql import rule_predicate
 from .._shared import _BATCH_SIZE, _finding_file_path
 from ._notes import KEEP, next_note
-from .shown import gated_counts, ungated
+from .shown import gated_counts, offered, ungated
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -158,7 +159,10 @@ def _scope_predicates(
     file_paths: Sequence[str] | None,
     refactoring_type: str | None,
 ) -> list[Any]:
-    predicates: list[Any] = [RefactoringSuggestion.repository_id == repository_id]
+    predicates: list[Any] = [
+        RefactoringSuggestion.repository_id == repository_id,
+        offered(RefactoringSuggestion.refactoring_type),
+    ]
     if file_paths is not None:
         predicates.append(RefactoringSuggestion.file_path.in_(file_paths))
     if refactoring_type is not None:
@@ -199,7 +203,8 @@ def _scope_suggestions(
     return [
         item
         for item in suggestions
-        if (allowed is None or _finding_file_path(item) in allowed)
+        if not is_retired(_field(item, "refactoring_type"))
+        and (allowed is None or _finding_file_path(item) in allowed)
         and (refactoring_type is None or _field(item, "refactoring_type") == refactoring_type)
     ]
 
@@ -486,6 +491,8 @@ async def upsert_moved_plans(
         assign_public_ids,
     )
 
+    if is_retired(refactoring_type):
+        return 0
     scope = set(file_paths)
     rows = await session.scalars(
         select(RefactoringSuggestion).where(
@@ -538,13 +545,14 @@ async def update_refactoring_suggestion_status(
 
     *suggestion_id* is the storage id or the content-derived public id, because
     the two surfaces that address a plan quote different strings. Returns
-    ``None`` when the id is unknown or belongs to another repository, and raises
+    ``None`` with nothing written when the id is unknown, belongs to another
+    repository or names a plan of a retired kind, and raises
     ``ValueError`` for a status outside the triage vocabulary.
     """
     if status not in ALLOWED_STATUSES:
         raise ValueError(f"unknown refactoring status: {status}")
     row = await get_refactoring_suggestion(session, repository_id, suggestion_id)
-    if row is None:
+    if row is None or is_retired(row.refactoring_type):
         return None
     row.status_note = next_note(row.status, status, row.status_note, note)
     row.status = status
@@ -593,6 +601,7 @@ def decided_plan() -> Any:
     p = RefactoringSuggestion
     return and_(
         p.model_version == REFACTORING_MODEL_VERSION,
+        offered(p.refactoring_type),
         or_(
             p.status.in_(("acknowledged", "false_positive")),
             and_(p.status == "resolved", p.status_reason == "user"),
@@ -601,15 +610,24 @@ def decided_plan() -> Any:
 
 
 def _registry_shown_plan() -> Any:
-    return or_(
-        RefactoringSuggestion.source_biomarker.is_(None),
-        RefactoringSuggestion.source_biomarker.not_in(excluded_types()),
+    return and_(
+        offered(RefactoringSuggestion.refactoring_type),
+        or_(
+            RefactoringSuggestion.source_biomarker.is_(None),
+            RefactoringSuggestion.source_biomarker.not_in(excluded_types()),
+        ),
     )
 
 
+def listed_kind() -> Any:
+    """Plans a refactoring list holds: a performance plan is listed under
+    Performance, and answers here only when asked for by name or id."""
+    return RefactoringSuggestion.refactoring_type != _PERFORMANCE_TYPE
+
+
 def shown_plan_predicate(*, include_unverified: bool = False, file_holds: bool = True) -> Any:
-    """Plans whose source biomarker the finding registry does not withhold, on
-    files of a language no gate holds refactoring back on.
+    """Plans of an offered kind whose source biomarker the finding registry does
+    not withhold, on files of a language no gate holds refactoring back on.
 
     Plans are persisted whatever the registry says; every surface that lists
     them filters here. A plan with no source biomarker (structural) is shown.
@@ -643,6 +661,7 @@ async def gated_plan_counts(
         RefactoringSuggestion.repository_id == repository_id,
         RefactoringSuggestion.status == status,
         _registry_shown_plan(),
+        listed_kind(),
         kind_col=RefactoringSuggestion.refactoring_type,
         include_unverified=include_unverified,
     )
@@ -656,6 +675,7 @@ def _suggestion_filters(
     min_confidence: str | None,
     status: str,
     include_unverified: bool = False,
+    with_performance: bool = False,
 ) -> list[Any]:
     predicates: list[Any] = [
         RefactoringSuggestion.repository_id == repository_id,
@@ -664,6 +684,8 @@ def _suggestion_filters(
     ]
     if refactoring_type is not None:
         predicates.append(RefactoringSuggestion.refactoring_type == refactoring_type)
+    elif not with_performance:
+        predicates.append(listed_kind())
     if file_paths is not None:
         predicates.append(RefactoringSuggestion.file_path.in_(file_paths))
     if min_confidence is not None:
@@ -688,6 +710,7 @@ async def get_refactoring_suggestions(
 ) -> list[RefactoringSuggestion]:
     """Return refactoring suggestions, highest recovered impact first.
 
+    Performance plans are left out unless *refactoring_type* names them.
     Plans from a registry-withheld biomarker or a gated language are left out
     (:func:`shown_plan_predicate`). *limit* / *offset* page in SQL. Both default to ``None``, which returns the
     whole filtered set exactly as before, because the callers that still rank
@@ -757,7 +780,7 @@ async def store_plan_ranks(
 ) -> None:
     """Persist rank position, rank facts and change surface for *recommendations*.
 
-    Every other row is cleared first, so a plan the finalizer did not rank
+    Every other row of an offered kind is cleared first, so a plan the finalizer did not rank
     (resolved, or reopened by hand since) reads as unranked and its list falls
     back to ranking live until the next index. Neither write moves
     ``updated_at``: a rank is derived, not a change to the plan.
@@ -767,7 +790,11 @@ async def store_plan_ranks(
     table = RefactoringSuggestion.__table__
     await session.execute(
         update(table)
-        .where(table.c.repository_id == repository_id, table.c.rank_position.is_not(None))
+        .where(
+            table.c.repository_id == repository_id,
+            table.c.rank_position.is_not(None),
+            offered(table.c.refactoring_type),
+        )
         .values(
             rank_position=None, blast_size=None, rank_json=None, updated_at=table.c.updated_at
         )
@@ -807,7 +834,9 @@ def _sync_loaded_ranks(
         if not isinstance(instance, RefactoringSuggestion):
             continue
         loaded = inspect(instance).dict
-        if loaded.get("repository_id") != repository_id:
+        if loaded.get("repository_id") != repository_id or is_retired(
+            loaded.get("refactoring_type")
+        ):
             continue
         # A plan this finalize did not rank was cleared above, so it reads None.
         item = written.get(loaded.get("id"), {})
@@ -860,9 +889,11 @@ async def ranked_refactoring_suggestions(
     from ....analysis.health.queue_rules import active_filters
     from ....analysis.health.refactoring.recommendations import PLAN_FILTERS
 
+    asked = (filters or {}).get("refactoring_types") or ()
     base = _suggestion_filters(
         repository_id,
         refactoring_type=None,
+        with_performance=_PERFORMANCE_TYPE in asked,
         file_paths=None,
         min_confidence=min_confidence,
         status="open",

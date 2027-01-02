@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import and_, case, func, not_, or_, select, true
+from sqlalchemy import and_, case, false, func, not_, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ....analysis.finding_registry import (
@@ -27,6 +27,7 @@ from ....analysis.finding_registry import (
     gates_on,
     history_kinds,
 )
+from ....analysis.health import refactoring_summary
 from ...models import (
     HealthFileMetric,
     HealthFinding,
@@ -40,6 +41,24 @@ _HELD_MODELS: dict[str, tuple[Any, ...]] = {
     "health": (HealthFinding,),
     "refactoring": (RefactoringSuggestion, RefactoringOpportunity),
 }
+
+
+def offered(kind_col: Any) -> Any:
+    """Rows of a refactoring kind still suggested: ``RETIRED_KINDS`` as SQL."""
+    retired = refactoring_summary.RETIRED_KINDS
+    return kind_col.not_in(sorted(retired)) if retired else true()
+
+
+def names_retired(details_col: Any) -> Any:
+    """Opportunities whose stored details still hold a plan of a retired kind."""
+    return or_(
+        false(),
+        *(
+            details_col.like(f'%"refactoring_type":{gap}"{kind}"%')
+            for kind in sorted(refactoring_summary.RETIRED_KINDS)
+            for gap in ("", " ")
+        ),
+    )
 
 
 def _file_holds(
@@ -215,4 +234,4 @@ async def gated_counts(
     return gated_summary(layer, {lang: int(n) for lang, n in rows.all()})
 
 
-__all__ = ["gated_counts", "shown", "ungated"]
+__all__ = ["gated_counts", "names_retired", "offered", "shown", "ungated"]

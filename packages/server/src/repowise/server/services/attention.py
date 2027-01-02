@@ -34,7 +34,10 @@ from repowise.core.analysis.dead_code.serving import (
 from repowise.core.analysis.finding_registry import excluded_types
 from repowise.core.analysis.health.models import primary_finding
 from repowise.core.persistence.crud.analysis.dead_code import finding_origins
-from repowise.core.persistence.crud.analysis.refactoring import shown_plan_predicate
+from repowise.core.persistence.crud.analysis.refactoring import (
+    listed_kind,
+    shown_plan_predicate,
+)
 from repowise.core.persistence.crud.analysis.shown import ungated
 from repowise.core.persistence.models import (
     DeadCodeFinding,
@@ -292,6 +295,7 @@ async def _refactoring_items(session: AsyncSession, repo_id: str) -> tuple[list[
         RefactoringSuggestion.status == "open",
         RefactoringSuggestion.file_path.not_in(_test_paths(repo_id)),
         shown_plan_predicate(),
+        listed_kind(),
     )
     rows = (
         (

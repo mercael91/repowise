@@ -263,3 +263,33 @@ def test_an_unreadable_store_is_one_line_naming_the_repair(repo, monkeypatch):
     assert "no such table: health_file_metrics" in result.output
     assert "repowise update" in result.output
     assert "SELECT" not in result.output
+
+
+def test_a_recomputed_list_holds_the_kinds_the_stored_one_does(repo, monkeypatch):
+    """No performance plan, which is listed under Performance, and no retired kind."""
+    from repowise.cli.commands.health_cmd import command
+    from repowise.core.analysis.health import refactoring_summary
+    from repowise.core.analysis.health.refactoring.recommendations import rehydrate_suggestion
+
+    recompute = command._recompute_report
+
+    def with_plans(*args: Any, **kwargs: Any) -> Any:
+        report, hotspots, languages = recompute(*args, **kwargs)
+        report.refactoring_suggestions = [
+            rehydrate_suggestion({**_plan("a.py", kind, 1.0), "refactoring_type": kind})
+            for kind in ("extract_method", "performance_fix", "move_method")
+        ]
+        return report, hotspots, languages
+
+    monkeypatch.setattr(command, "_recompute_report", with_plans)
+    monkeypatch.setattr(refactoring_summary, "RETIRED_KINDS", frozenset({"move_method"}))
+    result = CliRunner().invoke(
+        health_command,
+        [str(repo), "--refactoring-targets", "--recompute", "--format", "json", "--no-workspace"],
+    )
+
+    assert result.exit_code == 0, result.output
+    out = json.loads(result.output[result.output.index("{") :])
+    assert [p["refactoring_type"] for p in out["refactoring_plans"]] == ["extract_method"]
+    (opportunity,) = out["refactoring_opportunities"]
+    assert opportunity["step_count"] == 1

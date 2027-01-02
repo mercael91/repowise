@@ -226,6 +226,7 @@ async def rehydrate_health_report(session: Any, repo_id: str) -> Any:
     from repowise.core.analysis.health.refactoring.recommendations import rehydrate_suggestion
     from repowise.core.analysis.health.scoring import compute_kpis
     from repowise.core.persistence.crud import get_hotspot_file_paths
+    from repowise.core.persistence.crud.analysis.shown import offered
     from repowise.core.persistence.models import (
         HealthFileMetric,
         HealthFinding,
@@ -262,7 +263,11 @@ async def rehydrate_health_report(session: Any, repo_id: str) -> Any:
     ]
     suggestions = [
         rehydrate_suggestion(row)
-        for row in await rows(RefactoringSuggestion, RefactoringSuggestion.status == "open")
+        for row in await rows(
+            RefactoringSuggestion,
+            RefactoringSuggestion.status == "open",
+            offered(RefactoringSuggestion.refactoring_type),
+        )
     ]
     repo = await session.get(Repository, repo_id)
     # SQLite hands timestamps back naive; they were written in UTC.

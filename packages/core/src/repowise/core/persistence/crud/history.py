@@ -427,6 +427,7 @@ async def get_applied_refactorings(
     """Plans resolved as ``applied`` in the window, newest first."""
     # Deferred: the refactoring package imports crud.git, which imports this module.
     from ...analysis.health.refactoring.payoff import APPLIED
+    from .analysis.shown import offered
 
     stmt = (
         select(RefactoringSuggestion, RefactoringPayoff)
@@ -434,6 +435,7 @@ async def get_applied_refactorings(
         .where(
             RefactoringPayoff.repository_id == repository_id,
             RefactoringPayoff.outcome == APPLIED,
+            offered(RefactoringSuggestion.refactoring_type),
         )
         .order_by(RefactoringPayoff.resolved_at.desc(), RefactoringSuggestion.file_path)
     )

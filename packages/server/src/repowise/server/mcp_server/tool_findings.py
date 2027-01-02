@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from repowise.core.analysis.health.refactoring_summary import RETIRED_NOTE
 from repowise.core.persistence.crud import (
     get_refactoring_suggestion,
     get_refactoring_suggestions,
@@ -114,6 +115,12 @@ async def set_finding_status(
         updated = await update_refactoring_suggestion_status(
             session, repository.id, row.id, status, reason=reason
         )
+        if updated is None:
+            # The row was found, so the writer left it alone: its kind is retired.
+            return error_reply(
+                "invalid_args",
+                {"error": RETIRED_NOTE, "_meta": _build_meta(repository=repository)},
+            )
         await session.commit()
 
     return {

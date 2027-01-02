@@ -356,7 +356,9 @@ _ADVISORIES = [
 async def ctx(async_session, tmp_path, monkeypatch):
     from repowise.core.components.catalog import Component
     from repowise.core.inventory import advisory_tiers
-    from repowise.core.persistence.crud.analysis import fix_first
+
+    # ``actions`` binds ``load_fix_first`` as it loads, so it loads before the fake.
+    from repowise.core.persistence.crud.analysis import actions, fix_first  # noqa: F401
 
     async def queue(*_a, **_k):
         return _QUEUE
@@ -484,6 +486,44 @@ async def test_a_cleared_plan_type_attaches_its_plan(ctx) -> None:
     assert split["size"]["driver"] == "lines_touched" and split["size"]["value"] == 400
     used = finding_precision.summary()["rows_used"]
     assert any(r["kind"] == "split_file" and r["applied"] == "sized" for r in used)
+
+
+async def test_a_retired_plan_type_is_neither_work_nor_an_observation(ctx, monkeypatch) -> None:
+    from repowise.core.analysis.health import refactoring_summary
+
+    before = await collect_units(ctx, load_finding_precision())
+    assert "structure:split_file:unaudited" in before[1]["counts"]
+    monkeypatch.setattr(refactoring_summary, "RETIRED_KINDS", frozenset({"split_file"}))
+    units, observations = await collect_units(ctx, load_finding_precision())
+    assert ("structure", "split_file") not in _by(units)
+    assert not [key for key in observations["counts"] if key.startswith("structure:split_file")]
+
+
+@pytest.mark.parametrize(
+    ("details", "expected"),
+    [({"steps": [{"plan_id": "a", "refactoring_type": "move_method"}]}, (0, False)), ({}, (3, True))],
+    ids=["all-retired", "none-stored"],
+)
+def test_the_step_count_is_the_stored_one_only_where_no_steps_are_stored(
+    monkeypatch, details, expected
+) -> None:
+    from repowise.core.analysis.health import refactoring_summary
+    from repowise.core.persistence.models import RefactoringOpportunity
+    from repowise.core.report.remediation import units
+
+    monkeypatch.setattr(refactoring_summary, "RETIRED_KINDS", frozenset({"move_method"}))
+    opportunity = RefactoringOpportunity(
+        opportunity_id="opp",
+        lead_refactoring_type="extract_method",
+        step_count=3,
+        judgment_steps=2,
+        details_json=json.dumps(details),
+    )
+    asked = []
+    monkeypatch.setattr(units, "_plan", lambda *args: asked.append(args))
+    fix = SimpleNamespace(source=SimpleNamespace(opportunity_id="opp", plan_ids=()))
+    units._refactor_lead(fix, units._Plans({}, {"opp": opportunity}, {}, {}))
+    assert asked[0][2:] == expected
 
 
 @pytest.mark.parametrize(

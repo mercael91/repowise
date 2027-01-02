@@ -39,6 +39,7 @@ from repowise.core.analysis.health.counts import (
 )
 from repowise.core.analysis.health.models import split_by_origin
 from repowise.core.analysis.health.ranking import deduction_by_path, scope_reason
+from repowise.core.analysis.health.refactoring_summary import is_retired
 from repowise.core.analysis.health.rows import detail_map, split_unscored
 from repowise.core.analysis.health.scope import (
     DEFAULT_SCOPE,
@@ -316,7 +317,12 @@ def health_command(
         _load_recommendations(repo_path, suggestions, metrics_sorted, findings)
         _generate_refactoring_code(repo_path, suggestions, generate_code, fmt=fmt)
     elif refactoring_targets:
-        suggestions = _scoped_suggestions(report, opts)
+        # A performance plan is listed under Performance, as in the stored list.
+        suggestions = [
+            s
+            for s in _scoped_suggestions(report, opts)
+            if s.refactoring_type != "performance_fix"
+        ]
         recommendations = _load_recommendations(repo_path, suggestions, metrics_sorted, findings)
         _render_refactoring_targets(metrics_sorted, findings, recommendations, fmt=fmt)
     elif badge_view:
@@ -547,7 +553,9 @@ def _scope_findings(
 
 def _scoped_suggestions(report: Any, opts: _Options) -> list[Any]:
     suggestions = getattr(report, "refactoring_suggestions", None) or []
-    return [s for s in suggestions if opts.keeps(s.file_path)]
+    return [
+        s for s in suggestions if opts.keeps(s.file_path) and not is_retired(s.refactoring_type)
+    ]
 
 
 def _render_json(

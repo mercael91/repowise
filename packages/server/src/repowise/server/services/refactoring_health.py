@@ -41,7 +41,11 @@ from repowise.core.analysis.health.refactoring.serving import (
     stored_validation,
     validation_from_profile,
 )
-from repowise.core.analysis.health.refactoring_summary import summarize_plans
+from repowise.core.analysis.health.refactoring_summary import (
+    RETIRED_ANSWER,
+    is_retired,
+    offered_details,
+)
 from repowise.core.analysis.health.rows import detail_map, json_field
 from repowise.core.persistence.crud.analysis.fix_first import load_fix_first
 from repowise.core.persistence.crud.analysis.queue_counts import any_unjudged, unit_counts
@@ -184,6 +188,7 @@ class RefactoringHealthService:
         self._repository_id = repository_id
         self._repository = repository
         self._include_unverified = include_unverified
+        self._rollup: dict[str, Any] | None = None
 
     def _filters(self, query: RefactoringQuery) -> dict[str, Any]:
         """The store's filter arguments for *query*, under this service's gate."""
@@ -278,7 +283,7 @@ class RefactoringHealthService:
             # The window is in queue order; the read is not.
             for opportunity_id, (start, stop) in window.items():
                 row = rows.get(opportunity_id)
-                steps = (detail_map(row).get("steps") or []) if row is not None else []
+                steps = (offered_details(row).get("steps") or []) if row is not None else []
                 shown = listed_steps(steps, start, stop)
                 items.extend({**step, "opportunity_id": opportunity_id} for step in shown)
                 position += stop - start
@@ -341,11 +346,18 @@ class RefactoringHealthService:
 
     # -- headline ---------------------------------------------------------
 
+    async def _served_rollup(self) -> dict[str, Any]:
+        """The rollup, read once: a service answers one request, and the headline
+        and the lead both start from it."""
+        if self._rollup is None:
+            self._rollup = await served_refactoring_rollup(
+                self._session, self._repository_id, include_unverified=self._include_unverified
+            )
+        return dict(self._rollup)
+
     async def summary(self) -> dict[str, Any]:
         """The Level-1 rollup over what the lists serve, plus what the gates hold back."""
-        payload = await served_refactoring_rollup(
-            self._session, self._repository_id, include_unverified=self._include_unverified
-        )
+        payload = await self._served_rollup()
         if payload.get("status") == "available":
             payload["gated"] = await self.gated()
         return payload
@@ -362,13 +374,12 @@ class RefactoringHealthService:
         Its total is the one the summary and the lists show, so it pays one
         grouped count over the open rows beside the primary-key read.
         """
-        rollup = await served_refactoring_rollup(
-            self._session, self._repository_id, include_unverified=self._include_unverified
-        )
+        rollup = await self._served_rollup()
         return directive_from_summary(
             await get_refactoring_summary(self._session, self._repository_id),
             include_unverified=self._include_unverified,
             served_total=rollup.get("opportunities_total"),
+            served_lead=rollup.get("lead"),
         )
 
     # -- detail -----------------------------------------------------------
@@ -390,6 +401,8 @@ class RefactoringHealthService:
         ``resolved`` because ``status`` can itself be ``resolved``, and a
         payload reading ``resolved: true`` beside ``status: "open"`` would
         contradict itself.
+
+        One led by a retired kind answers ``RETIRED_ANSWER``, with no step to apply.
         """
         row = await get_refactoring_opportunity(
             self._session, self._repository_id, opportunity_id
@@ -400,7 +413,8 @@ class RefactoringHealthService:
                 "opportunity_id": opportunity_id,
                 "reason": "unknown_opportunity_id",
             }
-        details = detail_map(row)
+        retired = is_retired(row.lead_refactoring_type)
+        details = {} if retired else offered_details(row)
         steps = list(details.get("steps") or [])
         page = steps[step_offset : step_offset + max(step_limit, 0)]
         payload = serialize(row, steps_limit=None, evidence_limit=0)
@@ -422,7 +436,9 @@ class RefactoringHealthService:
         payload["validation_profiles"] = list(details.get("validation_profiles") or [])
         payload["affected_files"] = list(details.get("affected_files") or [])
         payload["lead_finding_ids"] = list(details.get("lead_finding_ids") or [])
-        payload["next_actions"] = next_actions(row, page)
+        payload["next_actions"] = [] if retired else next_actions(row, page)
+        if retired:
+            payload.update(RETIRED_ANSWER)
         if with_plans and page:
             payload["plans"] = [
                 plan_payload(row)
@@ -451,12 +467,18 @@ class RefactoringHealthService:
         row = await get_refactoring_suggestion(self._session, self._repository_id, plan_id)
         if row is None:
             return {"resolved": False, "plan_id": plan_id, "reason": "unknown_plan_id"}
-        owner = await owning_refactoring_opportunity(
-            self._session, self._repository_id, row.public_id, row.file_path
+        retired = is_retired(row.refactoring_type)
+        owner = (
+            None
+            if retired
+            else await owning_refactoring_opportunity(
+                self._session, self._repository_id, row.public_id, row.file_path
+            )
         )
         payload = await self.plan_detail_dict(row, owner=owner)
         payload["id"] = row.public_id or row.id
-        payload["status"] = row.status
+        if not retired:
+            payload["status"] = row.status
         result: dict[str, Any] = {"resolved": True, "plan_id": plan_id, "plan": payload}
         if owner is not None:
             # On the envelope as well as the plan: a plan is a step of one
@@ -490,22 +512,23 @@ class RefactoringHealthService:
             view=query.view,
             include_unverified=self._include_unverified,
         )
+        chips = await summarize_open_plans(
+            self._session,
+            self._repository_id,
+            min_confidence=query.min_confidence,
+            include_unverified=self._include_unverified,
+        )
         if stored is not None:
-            chips = await summarize_open_plans(
-                self._session,
-                self._repository_id,
-                min_confidence=query.min_confidence,
-                include_unverified=self._include_unverified,
-            )
             plans = [stored_recommendation(row).as_dict() for row in stored]
         else:
+            lens = query.refactoring_type == "structural"
             rows = await get_refactoring_suggestions(
                 self._session,
                 self._repository_id,
+                refactoring_type=None if lens else query.refactoring_type,
                 min_confidence=query.min_confidence,
                 include_unverified=self._include_unverified,
             )
-            chips = summarize_plans(rows)
             kept = [row for row in rows if keep(PLAN_FILTERS, row, query.filters())]
             ranked = await hydrate_recommendations(
                 self._session, self._repository_id, kept, view=query.view
@@ -515,11 +538,14 @@ class RefactoringHealthService:
 
     async def plan_detail_dict(self, row: Any, *, owner: Any = None) -> dict[str, Any]:
         """One stored plan's detail, as REST and MCP serve it: the ranked plan,
-        and what happened to it when the index resolved it."""
+        and what happened to it when the index resolved it. A plan of a retired
+        kind keeps its facts and loses the edit."""
         detail = (await self.plan_recommendation(row, owner=owner)).detail_dict()
         payoff = await plan_payoff(self._session, row)
         if payoff is not None:
             detail["payoff"] = payoff
+        if is_retired(row.refactoring_type):
+            detail.update(RETIRED_ANSWER, plan={})
         return detail
 
     async def plan_recommendation(self, row: Any, *, owner: Any = None) -> Any:

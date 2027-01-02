@@ -263,6 +263,11 @@ Plan ids come from `identity.py`: a `refac<version>_` prefix over a per-type sta
 kernel. Bumping the version re-mints ids; a held id from an older version reports
 `stale_model`.
 
+A kind that is no longer suggested goes into `RETIRED_KINDS` (`refactoring_summary.py`).
+Its stored plans stay as they are, and no list, count or index run reads or changes
+them. Opening one by id answers `retired: true` with an empty plan, its prompt asks for
+no edit, and its status cannot be changed (`409`).
+
 ## Ranking
 
 `recommendations.py` owns four components and one score:
@@ -301,6 +306,8 @@ such as a file whose only plan is a cycle). The opportunity and step totals
 served beside it (`served_refactoring_rollup`) count the open rows the lists
 hold, so held-back and triaged files are not in them. The plan list's `structural_total`
 leaves Break Cycle out, matching the opportunities; `by_type` still counts it.
+Performance plans are in neither: they are listed under Performance and answer here
+only by name (`refactoring_type=performance_fix`) or id.
 
 ## REST routes (local server)
 

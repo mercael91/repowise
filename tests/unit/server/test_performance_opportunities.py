@@ -189,7 +189,9 @@ async def test_raw_evidence_is_paged_and_plan_matching_never_falls_back(
     assert first["items"][0]["finding_id"].startswith("finding_")
 
     async with app.state.session_factory() as session:
-        rows = await crud.get_refactoring_suggestions(session, repo_id)
+        rows = await crud.get_refactoring_suggestions(
+            session, repo_id, refactoring_type="performance_fix"
+        )
         rows[0].opportunity_id = "unrelated"
         await session.commit()
     page = await _page(client, repo_id, context="production")
