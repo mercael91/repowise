@@ -19,7 +19,7 @@ says ``--agent``.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -66,10 +66,12 @@ from ..models import (
     DecisionAcceptance,
     DecisionAlias,
     DecisionCandidateMeta,
+    DecisionNodeLink,
     DecisionRecord,
     _now_utc,
 )
 from ..sql import LIKE_ESCAPE, escape_like
+from ._shared import _BATCH_SIZE
 from .decision_private import servable_rows
 from .host_authority import acceptances, regranted_fields
 
@@ -296,8 +298,13 @@ async def decision_currencies(
     different answer: the column is a projection every writer keeps in step, so
     it agrees right up until something writes it without an acceptance.
     """
+    records = list(records)
+    if not records:
+        return {}
     a = acceptances()
     q = select(a.decision_id, a.currency).join(*_latest_acceptance_join(a, repository_id))
+    if len(records) <= _BATCH_SIZE:  # a few decisions do not need the whole log
+        q = q.where(a.decision_id.in_([record.id for record in records]))
     stored = {did: currency for did, currency in (await session.execute(q)).all()}
 
     out: dict[str, str] = {}
@@ -310,9 +317,10 @@ async def decision_currencies(
 
 
 async def governing_decisions_by_file(
-    session: AsyncSession, repository_id: str
+    session: AsyncSession, repository_id: str, files: Collection[str] | None = None
 ) -> dict[str, list[tuple[str, str]]]:
-    """``(id, title)`` of the governing decisions naming each file, by id.
+    """``(id, title)`` of the governing decisions naming each file, by id; with *files*,
+    of those only.
 
     The bulk form of "what governs this path": accepted, at a governing
     currency (``needs_review`` included: a decision whose code moved still
@@ -321,15 +329,21 @@ async def governing_decisions_by_file(
     files, so reading it would let a decision about two files govern their
     whole directory.
     """
+    wanted = (
+        select(DecisionRecord)
+        .where(DecisionRecord.repository_id == repository_id, await servable_rows(session))
+        .order_by(DecisionRecord.id)
+    )
+    if files is not None:
+        # Each record is linked to the files it names (``expected_node_links``).
+        links = select(DecisionNodeLink.decision_id).where(
+            DecisionNodeLink.repository_id == repository_id,
+            DecisionNodeLink.node_id.in_(files),
+        )
+        wanted = wanted.where(DecisionRecord.id.in_(links))
     records = [
         record
-        for record in (
-            await session.execute(
-                select(DecisionRecord)
-                .where(DecisionRecord.repository_id == repository_id, await servable_rows(session))
-                .order_by(DecisionRecord.id)
-            )
-        ).scalars()
+        for record in (await session.execute(wanted)).scalars()
         if binds_to_paths(record.scope_basis)
     ]
     currencies = await decision_currencies(session, repository_id, records)
@@ -337,7 +351,8 @@ async def governing_decisions_by_file(
     for record in records:
         if record.id in currencies and is_governing(currencies[record.id]):
             for path in dict.fromkeys(_named_files(record.affected_files_json)):
-                out.setdefault(path, []).append((record.id, record.title))
+                if files is None or path in files:
+                    out.setdefault(path, []).append((record.id, record.title))
     return out
 
 

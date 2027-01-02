@@ -55,6 +55,10 @@ async def test_only_accepted_governing_decisions_govern_the_files_they_name(asyn
     assert governed["src/active.py"] == [(active.id, "Active")]
     # Files are named exactly; the derived module does not govern its directory.
     assert "src" not in governed
+    # Asked for some files, it says the same about them and nothing about the rest.
+    asked = {"src/review.py", "src/candidate.py", "src/footprint.py"}
+    some = await governing_decisions_by_file(async_session, repo.id, asked)
+    assert some == {"src/review.py": governed["src/review.py"]}
 
 
 async def test_recent_commits_leave_out_a_shallow_boundary_and_short_history(async_session):

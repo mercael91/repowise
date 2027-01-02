@@ -39,6 +39,9 @@ Why = Tie | Literal["text_in_code", "text", "path_in_text"]
 Status = Literal["ok", "not_found", "not_supported"]
 #: ``probably``: the rule for this kind or language is not proven, so say so.
 Confidence = Literal["plain", "probably"]
+#: The answer of :func:`change_plan` a question waits for: *parts*, *to*, *keeps_old_name*
+#: and *whole_family*.
+Ask = Literal["parts", "destination", "old_name", "family"]
 #: How a live file writes the target. ``path`` is the path of its file, not its name.
 TextKind = Literal["code", "string", "config", "path"]
 
@@ -69,6 +72,7 @@ class AffectedFile:
     state: State
     why: Why
     lines: tuple[int, ...] = ()
+    is_test: bool = False
 
 
 @dataclass(frozen=True)
@@ -91,6 +95,7 @@ class ChangePlan:
     to: str | None = None
     parts: tuple[str, ...] = ()
     keeps_old_name: bool | None = None
+    whole_family: bool | None = None
     status: Status = "ok"
     confidence: Confidence = "plain"
     complete: bool = False
@@ -98,6 +103,8 @@ class ChangePlan:
     conditions: tuple[str, ...] = ()
     #: Open points only a person can settle.
     questions: tuple[str, ...] = ()
+    #: What each of ``questions`` asks for, in their order.
+    asks: tuple[Ask, ...] = ()
     files: tuple[AffectedFile, ...] = ()
     #: Files that import the target's file for something else. Counted, never listed.
     same_file_only: int = 0
@@ -191,7 +198,7 @@ def change_plan(
     What a person has not settled yet comes back as ``questions``. Until a move or split has
     its answers no file is said to change, those that would are a ``look``.
     """
-    asked = ChangePlan(target, kind, to, tuple(parts), keeps_old_name)
+    asked = ChangePlan(target, kind, to, tuple(parts), keeps_old_name, whole_family)
     scope = scope_of(target, stored.symbols, parts=parts if kind == "split" else ())
     if kind == "merge":
         return replace(
@@ -202,7 +209,7 @@ def change_plan(
         )
     if scope is None or not stored.file_indexed:
         return replace(asked, status="not_found")
-    case = _Case(asked, scope, ties_of(scope, stored), whole_family)
+    case = _Case(asked, scope, ties_of(scope, stored))
     files = _tied_files(case)
     unique = _name_is_unique(scope, stored)
     if text_hits is not None:
@@ -213,8 +220,11 @@ def change_plan(
         complete=text_hits is not None and _nothing_left_out(case, unique=unique),
         not_searched=_TEXT_SOURCES if text_hits is None else (),
         conditions=_conditions(case),
-        questions=case.questions,
-        files=tuple(files[path] for path in sorted(files)),
+        questions=tuple(text for _, text in case.open_points),
+        asks=tuple(ask for ask, _ in case.open_points),
+        files=tuple(
+            replace(files[path], is_test=path in stored.tests) for path in sorted(files)
+        ),
         same_file_only=len(case.ties.other),
     )
 
@@ -226,7 +236,6 @@ class _Case:
     asked: ChangePlan
     scope: Scope
     ties: Ties
-    whole_family: bool | None
 
     @property
     def relocates(self) -> bool:
@@ -259,29 +268,34 @@ class _Case:
         return (to.parent if to.suffix == home.suffix else to) == home.parent
 
     @cached_property
-    def questions(self) -> tuple[str, ...]:
+    def open_points(self) -> tuple[tuple[Ask, str], ...]:
+        """What a person has not settled: the answer it waits for, and the question."""
         asked, file = self.asked, PurePosixPath(self.scope.home).name
-        out = []
+        out: list[tuple[Ask, str]] = []
         if asked.kind == "split" and not asked.parts:
-            out.append("Which parts leave?")
+            out.append(("parts", "Which parts leave?"))
         if self.unknown_parts:
             names = ", ".join(self.unknown_parts)
-            out.append(f"Not in {file} as the index knows it: {names}. Which parts are meant?")
+            text = f"Not in {file} as the index knows it: {names}. Which parts are meant?"
+            out.append(("parts", text))
         if self.relocates and not asked.to:
-            out.append("Where does it go?" if asked.kind == "move" else "Where do they go?")
+            text = "Where does it go?" if asked.kind == "move" else "Where do they go?"
+            out.append(("destination", text))
         if self.relocates and asked.keeps_old_name is None and not self.users_unaffected:
-            out.append(
+            text = (
                 "Does the namespace stay the same?"
                 if self.language == "csharp"
                 else f"Does the old name stay usable from {file}?"
             )
+            out.append(("old_name", text))
         if self.family_is_open:
             others = len(self.ties.family)
-            out.append(
+            text = (
                 f"The whole family, or only this one? {others} other"
                 f" method{'s' if others > 1 else ''} of the same contract"
                 f" {'have' if others > 1 else 'has'} this name."
             )
+            out.append(("family", text))
         return tuple(out)
 
     @cached_property
@@ -294,7 +308,7 @@ class _Case:
         return (
             self.asked.kind in ("rename", "remove")
             and bool(self.ties.family)
-            and self.whole_family is None
+            and self.asked.whole_family is None
             and not self.users_unaffected
         )
 
@@ -302,13 +316,13 @@ class _Case:
         if self.users_unaffected:
             return "look" if tie == "doc_link" else "keeps_working"
         states = _STATES[self.asked.kind]
-        if self.whole_family is False:
+        if self.asked.whole_family is False:
             states = {**states, **_ONE_OF_FAMILY}
         state = states[tie]
         if tie in _ONE_OF_FAMILY and self.family_is_open:
             return "look"
         # "Changes" and "keeps working" both rest on which names leave and for where.
-        if self.relocates and self.questions and state == "changes":
+        if self.relocates and self.open_points and state == "changes":
             return "look"
         if self.asked.kind == "split" and len(self.unknown_parts) == len(self.asked.parts):
             return "look"
@@ -347,7 +361,7 @@ def _nothing_left_out(case: _Case, *, unique: bool) -> bool:
     """Whether stored rows and a text search together reach every user."""
     return (
         case.proven
-        and not case.questions
+        and not case.open_points
         and not _MEASURED[case.language]
         and not (case.ties.family_cut or case.ties.re_exports_cut)
         and (case.scope.whole_file or unique)

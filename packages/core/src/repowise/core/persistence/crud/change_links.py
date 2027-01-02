@@ -17,6 +17,7 @@ from repowise.core.analysis.change_ties import (
     ids_to_read,
     scope_of,
 )
+from repowise.core.analysis.external_systems.links import EXTERNAL_NODE_PREFIX
 from repowise.core.evidence.payloads import json_list
 from repowise.core.ids import SYMBOL_SEP
 from repowise.core.ingestion.symbol_identity import file_of_symbol
@@ -40,9 +41,17 @@ async def get_change_links(
     """What the index holds round *target*, a file path or a symbol id. *parts* as in
     ``change_plan``."""
     home = file_of_symbol(target)
+    if home.startswith(EXTERNAL_NODE_PREFIX):  # a package from outside: nobody here changes it
+        return StoredLinks(file_indexed=False)
     nodes = (
         await session.execute(
-            select(GraphNode.node_id, GraphNode.name, GraphNode.kind)
+            select(
+                GraphNode.node_id,
+                GraphNode.name,
+                GraphNode.kind,
+                GraphNode.start_line,
+                GraphNode.public_api,
+            )
             .where(
                 GraphNode.repository_id == repository_id,
                 or_(GraphNode.file_path == home, GraphNode.node_id == home),
@@ -50,7 +59,11 @@ async def get_change_links(
             .order_by(GraphNode.node_id)
         )
     ).all()
-    symbols = tuple(StoredSymbol(i, name or "", kind or "") for i, name, kind in nodes if i != home)
+    symbols = tuple(
+        StoredSymbol(i, name or "", kind or "", line, bool(exported))
+        for i, name, kind, line, exported in nodes
+        if i != home
+    )
     links: dict[tuple[str, str, str], StoredLink] = {}
     stored = StoredLinks(symbols=symbols, file_indexed=bool(nodes))
     read: set[str] = set()
@@ -64,6 +77,7 @@ async def get_change_links(
         links=stored.links,
         file_indexed=bool(nodes),
         same_name=await _same_name(session, repository_id, target, symbols),
+        tests=await _tests_among(session, repository_id, stored.links),
     )
 
 
@@ -103,6 +117,25 @@ async def _links_round(
             for source, into, edge_type, names, lines, origin in rows
         ]
     return out
+
+
+async def _tests_among(
+    session: AsyncSession, repository_id: str, links: Collection[StoredLink]
+) -> frozenset[str]:
+    """The files at either end of *links* that the index marks as tests."""
+    files = sorted({file_of_symbol(end) for link in links for end in (link.source, link.target)})
+    out: set[str] = set()
+    for start in range(0, len(files), _BATCH_SIZE):
+        out.update(
+            await session.scalars(
+                select(GraphNode.node_id).where(
+                    GraphNode.repository_id == repository_id,
+                    GraphNode.node_id.in_(files[start : start + _BATCH_SIZE]),
+                    GraphNode.is_test.is_(True),
+                )
+            )
+        )
+    return frozenset(out)
 
 
 async def _same_name(

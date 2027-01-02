@@ -75,6 +75,22 @@ def test_what_a_tie_means_for_each_kind(links, why, by_kind) -> None:
         assert (file.why, file.state) == (why, state), kind
 
 
+def test_each_question_says_which_answer_it_waits_for() -> None:
+    def asks(target: str, kind: str, rows: StoredLinks, **given) -> tuple:
+        plan = change_plan(target, kind, rows, **given)
+        assert len(plan.asks) == len(plan.questions)
+        return plan.asks
+
+    rows = stored(imports("u.py", "Login"))
+    assert asks(HOME, "split", rows) == ("parts", "destination", "old_name")
+    assert asks(HOME, "split", rows, **{**SPLIT, "parts": ("Login", "gone")}) == ("parts",)
+    assert asks("app/a.cs", "move", StoredLinks(), to="b.cs") == ("old_name",)
+    method = f"{TARGET}::check"
+    family = stored(StoredLink("b.py::Base::check", method, "dispatches_to"))
+    assert asks(method, "remove", family) == ("family",)
+    assert asks(method, "remove", family, whole_family=True) == ()
+
+
 def test_a_file_that_imports_something_else_is_counted_and_not_listed() -> None:
     plan = change_plan(TARGET, "remove", stored(imports("u.py", "other")))
     assert plan.files == ()

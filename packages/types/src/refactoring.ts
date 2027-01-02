@@ -857,6 +857,9 @@ export interface AffectedFile {
   is_test: boolean;
 }
 
+/** Whether a test reaches the target's file. `cannot_tell` is not "no test". */
+export type TestsState = "reached" | "cannot_tell" | "mocked_only" | "unreached";
+
 /**
  * Who a change affects: `ChangePlan.to_dict()` of `core/analysis/change_plan.py`,
  * plus what the route knows about the target. While `complete` is false every
@@ -868,6 +871,7 @@ export interface Reach {
   to: string | null;
   parts: string[];
   keeps_old_name: boolean | null;
+  whole_family: boolean | null;
   /** `not_supported`: no measured rule for this kind, so `copies` only and no states. */
   status: "ok" | "not_found" | "not_supported";
   confidence: "plain" | "probably";
@@ -885,6 +889,10 @@ export interface Reach {
   /** Other symbols with the same name. */
   same_name: number;
   names_used: Array<{ name: string; files: number }>;
+  /** The closest tests, at most ten; `tests_total` counts all that can be run. */
   run_first: string[];
+  /** Null for a target the index does not hold. */
+  tests_state: TestsState | null;
+  tests_total: number;
   decisions: Array<{ id: string; title: string }>;
 }

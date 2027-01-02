@@ -70,6 +70,9 @@ class StoredSymbol:
     id: str
     name: str
     kind: str = ""
+    line: int | None = None
+    #: Whether its package hands it to code outside.
+    exported: bool = False
 
 
 @dataclass(frozen=True)
@@ -95,6 +98,8 @@ class StoredLinks:
     file_indexed: bool = True
     #: Symbols of other files that have the target's name.
     same_name: int = 0
+    #: The linked files that are tests.
+    tests: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -308,6 +313,36 @@ def ties_of(scope: Scope, stored: StoredLinks) -> Ties:
         family_cut=family_cut,
         re_exports_cut=re_exports_cut,
     )
+
+
+def names_used(stored: StoredLinks, home: str) -> dict[str, frozenset[str]]:
+    """The top-level names of the file *home* that other files use, each with those files.
+    *stored* holds the rows read for the whole file. Only what :func:`ties_of` takes for
+    proof counts: no guess, no document and no import that leaves the name open."""
+    scope = scope_of(home, stored.symbols)
+    if scope is None:
+        return {}
+    into = _by_target(stored.links)
+    owners = _owners(stored.symbols)
+    top = {_plain(s.id): s.name for s in stored.symbols if not owners[s.id] and s.name}
+    used: dict[str, set[str]] = defaultdict(set)
+    for s in stored.symbols:
+        name = top.get(owners[s.id] if s.id in scope.constructors else _plain(s.id))
+        for link in _uses([s.id], into) if name else ():
+            if _use_tie(link, "names_it") == "names_it":
+                used[name].add(file_of_symbol(link.source))
+    offers, _ = _re_exports(scope, into)
+    for file, names in {**offers, home: scope.names}.items():
+        for link in into[file]:
+            for name in scope.names & names & frozenset(link.imported_names):
+                used[name].add(file_of_symbol(link.source))
+    return {name: frozenset(files) for name, by in used.items() if (files := by - {home})}
+
+
+def exported_names(stored: StoredLinks) -> tuple[str, ...]:
+    """The top-level names of the target's file that its package hands to code outside."""
+    owners = _owners(stored.symbols)
+    return tuple(dict.fromkeys(s.name for s in stored.symbols if s.exported and not owners[s.id]))
 
 
 def _uses(ids: Iterable[str], into: dict[str, list[StoredLink]]) -> Iterator[StoredLink]:

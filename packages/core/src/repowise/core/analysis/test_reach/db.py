@@ -341,7 +341,11 @@ async def cached_test_masks(
 
     *held* is what an index run still holds of the checkout (``None`` for a file
     it does not), read in place of the disk.
+
+    The connection of a *session* that had begun nothing goes back to the pool while the
+    test files are read.
     """
+    began_here = not session.in_transaction()
     key = await _cache.key(session, repo_id, "masks")
     if key in _cache:
         return _cache.get(key)
@@ -356,11 +360,14 @@ async def cached_test_masks(
     built: list[dict[str, frozenset[str]]] = []
 
     async def build(on: AsyncSession) -> dict[str, list[str]] | None:
-        masks, complete = await _build_test_masks(on, repo_id, held)
+        release = began_here or on is not session
+        masks, complete = await _build_test_masks(on, repo_id, held, release=release)
         built.append(masks)
         # A null payload reads as a miss, so the next reader builds again.
         return _masks_to_json(masks) if complete else None
 
+    if began_here:
+        await session.commit()
     await build_and_store(session, repo_id, MASKS_SNAPSHOT_KIND, snap_key, build)
     return _cache.remember(key, built[-1])
 
@@ -384,7 +391,11 @@ async def write_test_masks_snapshot(session: AsyncSession, repo_id: str) -> bool
 
 
 async def _build_test_masks(
-    session: AsyncSession, repo_id: str, held: Mapping[str, bytes | None] | None = None
+    session: AsyncSession,
+    repo_id: str,
+    held: Mapping[str, bytes | None] | None = None,
+    *,
+    release: bool = False,
 ) -> tuple[dict[str, frozenset[str]], bool]:
     """The masks, and whether the checkout they are read from was there.
 
@@ -393,16 +404,20 @@ async def _build_test_masks(
     drive not mounted, a moved clone) may be back for the next reader, and so
     may one that reads none of the test files it should hold (an empty mount
     point, a clone being made again).
+
+    *release* ends the session's transaction once every row is read.
     """
     root = (
         await session.execute(select(Repository.local_path).where(Repository.id == repo_id))
     ).scalar_one_or_none()
     tests = [t for t in await cached_test_files(session, repo_id) if t.endswith(MASKABLE_SUFFIXES)]
+    files = await _file_paths(session, repo_id)
+    if release:
+        await session.commit()
     texts = await asyncio.to_thread(_read_texts, root, tests, held or {}) if root else None
     if texts is None or (tests and not texts):
         return {}, False
     # No test at all goes on: the last one's reading leaves the store.
-    files = await _file_paths(session, repo_id)
     # The first build parses every test file, seconds of CPU on a large repository:
     # off the event loop, so a server keeps answering other requests meanwhile.
     return await asyncio.to_thread(_masks_from_texts, get_repowise_dir(root), texts, files), True

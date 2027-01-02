@@ -1113,6 +1113,40 @@ async def test_the_last_test_file_leaves_the_kept_readings(tmp_path, async_sessi
     assert not MockFacts(tmp_path / ".repowise")._stored
 
 
+async def test_no_connection_is_held_while_the_test_files_are_read(tmp_path, monkeypatch):
+    """A few first readers at once would otherwise use up a small pool."""
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    import repowise.core.analysis.test_reach.db as tr
+    from repowise.core.persistence.database import init_db
+    from repowise.core.persistence.models import GraphNode
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{(tmp_path / 'wiki.db').as_posix()}")
+    await init_db(engine)
+    held: list[int] = []
+    read = tr._read_texts
+    monkeypatch.setattr(
+        tr, "_read_texts", lambda *args: held.append(engine.pool.checkedout()) or read(*args)
+    )
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            repo = await insert_repo(session, local_path=str(tmp_path))
+            session.add(
+                GraphNode(
+                    repository_id=repo.id, node_id="test_a.py", file_path="test_a.py", is_test=True
+                )
+            )
+            await session.commit()
+            await tr.cached_test_masks(session, repo.id)
+            # One that had begun keeps its own connection: what it holds is not ours to end.
+            tr.clear_test_map_cache()
+            await session.get(GraphNode, "none")
+            await tr.cached_test_masks(session, repo.id)
+    finally:
+        await engine.dispose()
+    assert held == [0, 1]
+
+
 async def test_masks_a_reader_builds_are_stored_for_the_next_process(tmp_path):
     """A store whose copy predates this version (or has none) pays the build once."""
     import json
