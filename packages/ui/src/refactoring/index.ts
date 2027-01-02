@@ -15,3 +15,8 @@ export * from "./priority-explanation";
 export * from "./validation-summary";
 export * from "../shared/provenance-path-list";
 export * from "../shared/pagination-controls";
+export * from "./refactoring-page";
+export * from "./target-plan";
+export type { TargetHit } from "./target-field";
+export { firstChange } from "./change-form";
+export { claimOf, DEFAULT_COPY, type RefactoringCopy } from "./place-words";

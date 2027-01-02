@@ -608,6 +608,40 @@ caller polls / streams the job and forwards the snapshot via props.
 
 ---
 
+## `refactoring/refactoring-page` - `RefactoringPage`
+
+The places of a repository worth a look, in three groups, and a field that
+opens the plan of any file, class or function.
+
+- `page`: `PlacesPage`. Undefined while loading, or with `error` after a failure.
+- `search(query)`: resolves to `TargetHit[]`. A rejection is shown in the field.
+- `onOpen(target)`: opens the plan. `onSelect(target | null)` chooses a place
+  next to `map`. Without a map the rows take the full width and open the plan.
+- `selectedDetail`: facts about the chosen target. The page shows what the place
+  itself carries until they are there.
+- `returnTo`: the target a person comes back from. Focus returns to its row, to
+  the map, or to the field.
+- `onCopyPrompt`, `onShowSkipped`: without one, its control is not shown.
+- `updateHint`: how this index gets newer, for an index made before the page.
+- `copy`: any part of `DEFAULT_COPY`, in another language.
+
+## `refactoring/target-plan` - `TargetPlan`
+
+One opened target: why it is on the list, what to do with it, which files that
+affects, and the prompt.
+
+- `detail` and `reach` load and fail on their own (`error`, `reachError`).
+- `change`, `answers`: kept by the host, in the address. Each answer asks for a
+  new `reach`, and a `reach` for another target or change is not shown. `prompt`
+  carries no target, so the host drops an old one itself.
+- `reach.asks` names the answers that are missing, next to the `questions` in words.
+- The sentence about other files claims only what `reach` carries. Open
+  `questions`: the files are "tied to it". `confidence: "probably"`: they
+  "probably" change. `complete: false`: every count says "at least". A merge lists copies and
+  their users.
+- `onCopyPrompt` may return a promise. A rejection tells the reader where to copy
+  the prompt by hand.
+
 ## `symbols/symbol-graph-panel` — `SymbolGraphPanel`
 
 Right-column graph-intelligence panel for a focused symbol: pagerank /

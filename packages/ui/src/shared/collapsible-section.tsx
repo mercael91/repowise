@@ -19,6 +19,8 @@ export interface CollapsibleSectionProps {
   variant?: "hairline" | "boxed";
   /** Tighter row and a 12px title, for a disclosure nested inside another. */
   dense?: boolean;
+  /** Makes the title a heading, so the section stands in the page's outline. Hairline only. */
+  headingLevel?: "h2" | "h3";
 }
 
 /**
@@ -37,6 +39,7 @@ export function CollapsibleSection({
   className,
   variant = "hairline",
   dense = false,
+  headingLevel,
 }: CollapsibleSectionProps) {
   const [open, setOpen] = React.useState(defaultOpen);
   const bodyId = React.useId();
@@ -70,32 +73,37 @@ export function CollapsibleSection({
     );
   }
 
+  const toggle = (
+    <button
+      type="button"
+      onClick={() => setOpen((v) => !v)}
+      aria-expanded={open}
+      aria-controls={bodyId}
+      className={cn(
+        "flex w-full min-w-0 items-center gap-2 rounded-sm text-left font-medium text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]",
+        dense ? "py-2 text-xs" : "py-2.5 text-[15px]",
+      )}
+    >
+      <ChevronRight
+        aria-hidden="true"
+        className={cn(
+          "h-3.5 w-3.5 shrink-0 text-[var(--color-text-tertiary)] transition-transform motion-reduce:transition-none",
+          open && "rotate-90",
+        )}
+      />
+      <span className="min-w-0 flex-1">{title}</span>
+      {hint != null && (
+        <span className="ml-auto inline-flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums text-[var(--color-text-tertiary)]">
+          {hint}
+        </span>
+      )}
+    </button>
+  );
+  const Heading = headingLevel;
+
   return (
     <section className={cn("border-t border-[var(--color-border-default)]", className)}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-controls={bodyId}
-        className={cn(
-          "flex w-full min-w-0 items-center gap-2 rounded-sm text-left font-medium text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]",
-          dense ? "py-2 text-xs" : "py-2.5 text-[15px]",
-        )}
-      >
-        <ChevronRight
-          aria-hidden="true"
-          className={cn(
-            "h-3.5 w-3.5 shrink-0 text-[var(--color-text-tertiary)] transition-transform motion-reduce:transition-none",
-            open && "rotate-90",
-          )}
-        />
-        <span className="min-w-0 flex-1">{title}</span>
-        {hint != null && (
-          <span className="ml-auto inline-flex shrink-0 items-center gap-2 text-xs font-normal tabular-nums text-[var(--color-text-tertiary)]">
-            {hint}
-          </span>
-        )}
-      </button>
+      {Heading ? <Heading>{toggle}</Heading> : toggle}
       {open ? (
         <div id={bodyId} className={cn("flex flex-col gap-3", dense ? "pb-2" : "pb-4 pt-1")}>
           {children}

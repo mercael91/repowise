@@ -681,3 +681,210 @@ export interface RefactoringSummaryResponse {
   summary: RefactoringOpportunityRollup;
   directive: RefactoringDirective;
 }
+
+/* ---------------------------------------------------------------------------
+ * The Refactoring page: places worth a look, one opened target, and who a
+ * change affects. Core sends facts and numbers, the page writes the sentences.
+ * ------------------------------------------------------------------------ */
+
+/** Why a place is listed. One place per file, in the first group that holds. */
+export type PlaceGroup = "bugs" | "size" | "copies";
+
+/** The same files are fixed again and again. */
+export interface BugsReason {
+  kind: "bugs";
+  /** Fixes inside `fix_window_days`, the longer window that decides the list. */
+  fixes: number;
+  fix_window_days: number;
+  /** Fixes a file this long would have at the repository's average. */
+  size_explains: number;
+  last_fix_at: string | null;
+  where: Array<{ symbol: string; fixes: number }>;
+  /** Fixes inside the place's own `window_days`. Absent on an older store. */
+  fixes_in_window?: number;
+  /** How many of the file's functions or methods a fix touched. */
+  parts?: { touched: number; total: number };
+}
+
+/** One long function, or a large class, that keeps being changed. */
+export interface SizeReason {
+  kind: "size";
+  symbol: string;
+  symbol_kind: string;
+  lines: number;
+  changes: number;
+  line_start: number;
+  line_end: number;
+  /** Independent paths through it (cyclomatic complexity). */
+  paths?: number;
+  /** Fixes that touched its own lines inside `window_days`. */
+  fixes?: number;
+}
+
+/** The same function in several files. */
+export interface CopiesReason {
+  kind: "copies";
+  /** Equal lines in every copy. */
+  lines: number;
+  members: Array<{ path: string; name: string; start: number; end: number; fixes?: number }>;
+}
+
+export type PlaceReason = BugsReason | SizeReason | CopiesReason;
+
+export interface RefactoringPlace {
+  id: string;
+  group: PlaceGroup;
+  file: string;
+  /** What opens: the file path, or the node id of a symbol in it. */
+  target: string;
+  name: string;
+  line_start: number | null;
+  code_lines: number;
+  changes: number;
+  window_days: 90 | 365;
+  dependents: number;
+  reasons: PlaceReason[];
+}
+
+export interface PlacesPage {
+  /** `needs_index`: stored before places existed. `no_history`: git tells too little to judge. */
+  state: "ready" | "needs_index" | "no_history";
+  places: RefactoringPlace[];
+  /** Files the last update could not read. */
+  skipped_files: number;
+  analyzed_at: string | null;
+  function_count: number;
+  most_used: Array<{ target: string; name: string; file: string; files: number }>;
+  /** Every function, in file order: only for a repository small enough to draw them all. */
+  small?: Array<{ name: string; file: string; line_start: number; lines: number }>;
+}
+
+/** Part of a class whose methods belong together. A description, never a plan. */
+export interface ClassPart {
+  name: string;
+  methods: string[];
+  lines: number;
+}
+
+/** One line of a copy as a shape, so no source text is sent. */
+export interface CopyLine {
+  indent: number;
+  length: number;
+  same: boolean;
+}
+
+/** What the drawing of a place is made of. Each field is absent when it is not known. */
+export interface PlaceEvidence {
+  /** The newest commit: the window ends here. */
+  until?: string;
+  /** Fixes in the window, oldest first. `parts` are indexes into `parts` below. */
+  fixes?: Array<{ at: string; parts: number[] }>;
+  parts?: Array<{ name: string; lines: number; fixes: number }>;
+  /** Nesting depth of each line of a function. */
+  depth?: number[];
+  copies?: Array<{ path: string; line: number; fixes?: number; lines: CopyLine[] }>;
+  /** Source lines and commit titles: left out where a stranger can read the page. */
+  differences?: Array<Array<{ path: string; line: number; text: string }>>;
+  last_fixes?: Array<{ title: string; at: string }>;
+}
+
+export interface TargetDetail {
+  /** `left_list`: it was a place once. `retired`: an old link to advice we no longer give. */
+  status: "ready" | "not_listed" | "left_list" | "retired" | "unknown";
+  target: string;
+  name: string;
+  /** "file", or the symbol's kind. */
+  kind: string;
+  file: string;
+  line_start: number | null;
+  lines: number;
+  /** Methods of a class. */
+  methods?: number;
+  place: RefactoringPlace | null;
+  /** Fixes that went through its file; null without a history. */
+  file_fixes: { count: number; window_days: number } | null;
+  evidence: PlaceEvidence | null;
+  class_parts: ClassPart[] | null;
+  /** Names inside it that can leave in a split, in file order. */
+  names: string[];
+  nearby: { imports: string[]; together: string[]; copies: string[]; tests: number };
+}
+
+/** A change somebody plans. Mirrors `change_plan.ChangeKind`. */
+export type ChangeKind = "split" | "move" | "rename" | "merge" | "remove";
+
+/** What only a person can settle before the files can be told apart. Unset means not asked yet. */
+export interface ChangeAnswers {
+  /** The new place; for a rename the new name. */
+  to?: string;
+  /** The names that leave in a split. */
+  parts?: string[];
+  keeps_old_name?: boolean;
+  /** Whether a method changes together with the others of its contract. */
+  whole_family?: boolean;
+}
+
+/** What a person still has to answer, by the field of `ChangeAnswers` that settles it. */
+export type ChangeAsk = "parts" | "destination" | "old_name" | "family";
+
+export type AffectedState = "changes" | "keeps_working" | "look";
+
+/** How a file is tied to the target. Mirrors `change_plan.Why`. */
+export type AffectedWhy =
+  | "passes_it_on"
+  | "imports_it_directly"
+  | "names_it"
+  | "passes_everything_on"
+  | "through_a_re_export"
+  | "everything_through_a_re_export"
+  | "member_only"
+  | "same_contract"
+  | "calls_same_contract"
+  | "guessed_call"
+  | "imports_everything"
+  | "import_names_unknown"
+  | "doc_link"
+  | "text_in_code"
+  | "text"
+  | "path_in_text";
+
+export interface AffectedFile {
+  path: string;
+  state: AffectedState;
+  why: AffectedWhy;
+  /** Lines that call it, known for some ties only. */
+  lines: number[];
+  is_test: boolean;
+}
+
+/**
+ * Who a change affects: `ChangePlan.to_dict()` of `core/analysis/change_plan.py`,
+ * plus what the route knows about the target. While `complete` is false every
+ * count is "at least".
+ */
+export interface Reach {
+  target: string;
+  kind: ChangeKind;
+  to: string | null;
+  parts: string[];
+  keeps_old_name: boolean | null;
+  /** `not_supported`: no measured rule for this kind, so `copies` only and no states. */
+  status: "ok" | "not_found" | "not_supported";
+  confidence: "plain" | "probably";
+  complete: boolean;
+  not_searched: string[];
+  conditions: string[];
+  /** Open points. Until they are answered no file is said to change. */
+  questions: string[];
+  /** Which answers `questions` wait for. */
+  asks: ChangeAsk[];
+  files: AffectedFile[];
+  counts: Record<AffectedState | "same_file_only", number>;
+  copies: Array<{ symbol: string; users: string[]; found: boolean }>;
+  indexed_at: string | null;
+  /** Other symbols with the same name. */
+  same_name: number;
+  names_used: Array<{ name: string; files: number }>;
+  run_first: string[];
+  decisions: Array<{ id: string; title: string }>;
+}
