@@ -274,14 +274,19 @@ async def _attach_change_blocks(
     if patch is not None:
         payload["patch_coverage"] = patch
     with _timed(timings, "prior_fixes"):
-        prior_fixes = await _prior_fixes_block(ctx, changed, history_ref=result.history_ref)
+        prior_fixes = await _prior_fixes_block(
+            ctx, changed, history_ref=result.history_ref, lines_read=changed_error is None
+        )
     if prior_fixes is not None:
         # One fix record, not two. The blocks answered the same question
         # with different arithmetic (decayed pressure vs raw count) and a
         # reader had to work out which was which.
         payload.setdefault("fix_history", {})["overlap"] = prior_fixes
     with _timed(timings, "measured"):
-        measured = await _measured_block(getattr(ctx, "session_factory", None), changed)
+        # Lines nobody read hold no measurement, and a zero would read as an answer.
+        measured = await _measured_block(
+            getattr(ctx, "session_factory", None), {} if changed_error else changed
+        )
     if measured is not None:
         payload["measured"] = measured
     alias = getattr(ctx, "alias", "")

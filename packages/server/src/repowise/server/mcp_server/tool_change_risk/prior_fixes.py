@@ -43,7 +43,11 @@ _LINKED_ISSUES_LIMIT = 3
 
 
 async def _prior_fixes_block(
-    ctx: Any, changed: dict[str, set[int]], *, history_ref: str | None = None
+    ctx: Any,
+    changed: dict[str, set[int]],
+    *,
+    history_ref: str | None = None,
+    lines_read: bool = True,
 ) -> dict[str, Any] | None:
     """Past bug fixes that landed on the lines this change touches, or ``None``.
 
@@ -60,6 +64,9 @@ async def _prior_fixes_block(
     so a repo without the feature grows no noise block. A read that *failed* is
     not silent: it renders with ``status: "unavailable"``, because "we could not
     look" and "nothing has broken here" are opposite claims about the change.
+
+    Without *lines_read* only the paths of *changed* are known: the per-file fix
+    counts stay, and every number about lines is left out.
     """
     impact = await _pkg._read_prior_fixes(ctx, changed, history_ref=history_ref)
     if impact.status == "unsupported" or (impact.status == "available" and impact.is_empty):
@@ -76,19 +83,25 @@ async def _prior_fixes_block(
 
     shown = impact.files[:_PRIOR_FIXES_LIMIT]
     block = {
-        "files": [_prior_fix_row(f) for f in shown],
+        "files": [_prior_fix_row(f, lines_read) for f in shown],
         "truncated": len(impact.files) > _PRIOR_FIXES_LIMIT,
         "total_fixes": impact.total_fixes,
         "files_with_fixes": impact.files_with_fixes,
-        "changed_lines_in_fixed_files": impact.changed_lines_in_fixed_files,
-        "line_overlap": impact.line_overlap_basis,
         "summary": (
             f"{impact.total_fixes} past bug-fix commit(s) touched "
             f"{impact.files_with_fixes} of the changed file(s). "
-            "Line overlap is approximate (past ranges are numbered on their own "
-            "parent commit); the per-file counts are not."
         ),
     }
+    if not lines_read:
+        block["line_overlap"] = "unavailable"
+        block["summary"] += "The changed lines were not read, so line overlap is not known."
+        return block
+    block["changed_lines_in_fixed_files"] = impact.changed_lines_in_fixed_files
+    block["line_overlap"] = impact.line_overlap_basis
+    block["summary"] += (
+        "Line overlap is approximate (past ranges are numbered on their own "
+        "parent commit); the per-file counts are not."
+    )
     # Only over the files actually returned, so the sentence never names a path
     # the reader cannot find anywhere else in the block.
     top = dominant_file(shown)
@@ -100,15 +113,13 @@ async def _prior_fixes_block(
     return block
 
 
-def _prior_fix_row(entry: PriorFixFile) -> dict[str, Any]:
+def _prior_fix_row(entry: PriorFixFile, lines_read: bool) -> dict[str, Any]:
     """One core row on the wire, keeping the historical key set and order."""
-    row: dict[str, Any] = {
-        "file_path": entry.file_path,
-        "fix_count": entry.fix_count,
-        "overlapping_lines": entry.overlapping_lines,
-        "changed_lines": entry.changed_lines,
-        "share_of_change": entry.share_of_change,
-    }
+    row: dict[str, Any] = {"file_path": entry.file_path, "fix_count": entry.fix_count}
+    if lines_read:
+        row["overlapping_lines"] = entry.overlapping_lines
+        row["changed_lines"] = entry.changed_lines
+        row["share_of_change"] = entry.share_of_change
     # Absent rather than null when no event carried a date, as before.
     if entry.last_fix_days_ago is not None:
         row["last_fix_days_ago"] = entry.last_fix_days_ago

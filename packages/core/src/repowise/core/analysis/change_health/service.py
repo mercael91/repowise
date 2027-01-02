@@ -11,7 +11,7 @@ import hashlib
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Literal
@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Literal
 from ...support_paths import TEMPLATE_EXTENSIONS, is_doc_or_config_path
 from ...test_paths import is_test_related_path
 from ..finding_registry import excluded_types, gate_for, is_served, language_label
+from ..git_cli import path_filter
 from ..health import HEALTH_ANALYZER_VERSION, HealthFindingData
 from ..health.biomarker_labels import biomarker_label
 from ..health.crap import measured_crap
@@ -184,7 +185,7 @@ class ChangeHealthDeltaService:
         """
         if pair is None:
             try:
-                pair = self.source.resolve(request.revspec)
+                pair = self._resolve(request)
             except ValueError as exc:
                 return _unavailable("unsupported_range", str(exc))
         key = self._cache_key(request, pair)
@@ -205,10 +206,18 @@ class ChangeHealthDeltaService:
             waiter.wait(timeout=_WAIT_TIMEOUT_SECONDS)
         return self._compare_uncached(request, pair)
 
+    def _resolve(self, request: DeltaRequest) -> RevisionPair:
+        """Resolve *request*, leaving the patch unread when the answer is "too large"."""
+        if not isinstance(self.source, GitRevisionSource):
+            return self.source.resolve(request.revspec)
+        return self.source.resolve(
+            request.revspec,
+            wants_hunks=lambda changes: _eligible_count(changes, request) <= MAX_CHANGED_FILES,
+        )
+
     def eligible_count(self, request: DeltaRequest, pair: RevisionPair) -> int:
         """Changed files :meth:`compare` would analyse, the main driver of its cost."""
-        eligible, departed, _skipped = _partition(_filter(pair.changes, request))
-        return len(eligible) + len(departed)
+        return _eligible_count(pair.changes, request)
 
     # -- cache --------------------------------------------------------------
 
@@ -548,6 +557,21 @@ class _Sides:
     head_run: RevisionAnalysis
     base_run: RevisionAnalysis
     rename: dict[str, str]
+
+
+def compared_paths(
+    extensions: tuple[str, ...] = (),
+    exclude_patterns: tuple[str, ...] = (),
+    include_paths: tuple[str, ...] = (),
+) -> Callable[[str], bool]:
+    """Whether a changed path weighs against :data:`MAX_CHANGED_FILES` under these filters."""
+    kept = path_filter(extensions, exclude_patterns, include_paths)
+    return lambda path: kept(path) and language_for(path) is not None
+
+
+def _eligible_count(changes: list[FileChange], request: DeltaRequest) -> int:
+    counts = compared_paths(request.extensions, request.exclude_patterns, request.include_paths)
+    return sum(1 for c in changes if (path := c.head_path or c.base_path) and counts(path))
 
 
 def _partition(

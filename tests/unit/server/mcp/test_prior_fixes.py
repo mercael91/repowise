@@ -102,6 +102,18 @@ async def _ctx_with_events(
     return SimpleNamespace(path=str(tmp_path), session_factory=factory)
 
 
+async def test_block_keeps_the_fix_counts_when_the_lines_were_not_read(tmp_path):
+    """A change over the file ceiling knows its paths only: no number about lines."""
+    ctx = await _ctx_with_events(tmp_path, [("a.py", [[1, 9]], 5), ("b.py", [[1, 9]], 7)])
+
+    block = await _prior_fixes_block(ctx, {"a.py": set(), "c.py": set()}, lines_read=False)
+
+    assert block["files"] == [{"file_path": "a.py", "fix_count": 1, "last_fix_days_ago": 5}]
+    assert (block["total_fixes"], block["line_overlap"]) == (1, "unavailable")
+    assert "changed_lines_in_fixed_files" not in block
+    assert "were not read" in block["summary"]
+
+
 async def test_block_aggregates_per_file_and_ranks_by_overlap(tmp_path):
     """The whole point of the block: which changed files have been patched here before."""
     ctx = await _ctx_with_events(

@@ -38,8 +38,9 @@ async def _changed_in_scope(
 
     Returns ``(changed, error)`` where *error* is a ``(status, summary)`` pair
     for the degraded paths, so the callers below can report the same reason
-    without each re-reading git. Shared because ``changed_lines`` shells out and
-    two blocks want the same answer.
+    without each re-reading git. A ``too_large`` change still names its files,
+    each with no lines, for the blocks that read only paths. Shared because
+    ``changed_lines`` shells out and two blocks want the same answer.
     """
     changed, error, _label = await _changed_with_label(
         repo_path, revspec, extensions, exclude_patterns, include_paths, working_tree=working_tree
@@ -63,7 +64,8 @@ async def _changed_with_label(
     files included, and falls back to the plain working tree (label and all)
     when the base does not resolve.
     """
-    from repowise.core.analysis.changed_lines import changed_lines
+    from repowise.core.analysis.change_health.service import MAX_CHANGED_FILES, compared_paths
+    from repowise.core.analysis.changed_lines import ChangeTooLargeError, changed_lines
 
     label = None
     try:
@@ -75,7 +77,16 @@ async def _changed_with_label(
                 working_tree=working_tree,
                 base=base,
                 skip_untracked=exclude_patterns,
+                max_files=MAX_CHANGED_FILES,
+                counts=compared_paths(extensions, exclude_patterns, include_paths),
             )
+        )
+    except ChangeTooLargeError as exc:
+        touched = {path: set() for path in exc.paths}
+        return (
+            _filter_changed(touched, extensions, exclude_patterns, include_paths),
+            ("too_large", f"Changed lines were not read: {exc}"),
+            label,
         )
     except ValueError as exc:
         return {}, ("unknown", f"Could not read changed lines: {exc}"), label
@@ -122,7 +133,7 @@ async def _push_change(
         working_tree=working_tree,
         base=base,
     )
-    if found_error is not None and branch is not None:
+    if found_error is not None and found_error[0] != "too_large" and branch is not None:
         # No merge-base with the base (a shallow clone): measure the commit as scored.
         return changed, error, None, revspec
     return found, found_error, label, branch

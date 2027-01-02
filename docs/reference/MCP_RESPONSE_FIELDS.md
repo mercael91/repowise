@@ -514,7 +514,7 @@ Present when coverage is stored. With a gate set and coverage measured at head, 
 ### fix_history
 
 - `is_fix` is a keyword rule on the subject.
-- `overlap` (needs an index), per file: `fix_count`, `overlapping_lines` (approximate: "this area was patched before"), `last_fix_days_ago`, `changed_lines`, `share_of_change`, and up to 3 `linked_issues`.
+- `overlap` (needs an index), per file: `fix_count`, `overlapping_lines` (approximate: "this area was patched before"), `last_fix_days_ago`, `changed_lines`, `share_of_change`, and up to 3 `linked_issues`. When the change has too many files for its lines to be read, `line_overlap` is `unavailable` and the line numbers are left out.
 - `concentration` names a file holding at least half the changed lines.
 - Never names the commit that introduced a bug. Absent without fix history.
 

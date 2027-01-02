@@ -86,10 +86,11 @@ async def _select_committed(ctx: Any, revspec: str) -> None:
 
     try:
         owned = owned_patterns(await asyncio.to_thread(riskignore_patterns, str(ctx.path)))
+        ceiling = _selection_ceiling()
         change = await asyncio.to_thread(
-            partial(change_set, str(ctx.path), revspec, exclude_patterns=owned)
+            partial(change_set, str(ctx.path), revspec, exclude_patterns=owned, max_files=ceiling)
         )
-        if changed_file_count(change) > _selection_ceiling():
+        if changed_file_count(change) > ceiling:
             return  # the tests block answers "run every test" without selecting
         await _pkg.select_change_tests(ctx.path, ctx.session_factory, change)
     except Exception as exc:  # the tests block asks again and reports the failure
@@ -122,8 +123,12 @@ async def _impacted_tests_block(
 
     session_factory = getattr(ctx, "session_factory", None)
     # A change that only deletes lines (or deletes, renames or re-modes a file)
-    # still has tests to choose, or needs none: the selection says which.
-    unread = changed_error is not None and changed_error[0] != "no_source_line_changes"
+    # still has tests to choose, or needs none: the selection says which. One too
+    # large to read lines for gets the selection's own count.
+    unread = changed_error is not None and changed_error[0] not in (
+        "no_source_line_changes",
+        "too_large",
+    )
     if session_factory is not None and unread:
         return _empty_impacted(*changed_error)
     block, made = await change_tests_block(
