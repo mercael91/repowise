@@ -523,6 +523,46 @@ async def test_name_in_a_wrapped_reexport_is_listed(session, repo_id, tmp_path, 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("line", ["other, // closing: }", "other, /* } */", "'}' as other,", "/* an example:\n } */", r'"a\"}" as other,'])
+async def test_a_bracket_in_a_comment_or_string_does_not_end_an_import(
+    session, repo_id, tmp_path, line
+):
+    barrel = f"export {{\n  {line}\n  pick,\n}} from './a'\n"
+    files = {"web/a.ts": _PICK, "web/index.ts": barrel}
+    node = await _seed_js(session, repo_id, tmp_path, files)
+
+    out = await reference_edit_set(session, repo_id, tmp_path, node)
+
+    assert ("web/index.ts", 3 + line.count("\n"), "import") in _sites(out)
+
+
+@pytest.mark.asyncio
+async def test_an_import_on_the_line_of_a_reexport_still_binds(session, repo_id, tmp_path):
+    both = "export { other } from './b'; import { pick } from './a';\nconst handler = pick;\n"
+    node = await _seed_js(session, repo_id, tmp_path, {"web/a.ts": _PICK, "web/c.ts": both})
+
+    out = await reference_edit_set(session, repo_id, tmp_path, node)
+
+    assert ("web/c.ts", 2, "reference") in _sites(out)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("before", ["", "/* public */ "])
+async def test_a_reexport_does_not_bind_the_name_in_its_own_file(
+    session, repo_id, tmp_path, before
+):
+    """The barrel's own local of that name is another thing, which a rename leaves alone."""
+    barrel = f"export {{ pick }} {before}from './a'\nexport const f = (pick) => pick + 1\n"
+    files = {"web/a.ts": _PICK, "web/index.ts": barrel}
+    node = await _seed_js(session, repo_id, tmp_path, files)
+
+    out = await reference_edit_set(session, repo_id, tmp_path, node)
+
+    assert [s for s in _sites(out) if s[0] == "web/index.ts"] == [("web/index.ts", 1, "import")]
+    assert out["complete"] is True, out.get("reasons")
+
+
+@pytest.mark.asyncio
 async def test_default_export_is_incomplete(session, repo_id, tmp_path):
     """``import anything from './a'`` binds a default export under any name."""
     node = await _seed_js(

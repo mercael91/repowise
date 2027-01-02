@@ -2,7 +2,8 @@
 
 An identifier that resolves to one to three indexed symbols gets their edit
 sets (definition, imports, calls, references) from :mod:`_edit_sites`, plus
-the name's definitions in files the index never parsed (generated code). A
+the name's definitions in files the index never parsed (generated code) and
+a ``doc`` row for each document writing it. A
 single-token query naming no indexed symbol (a number, a quoted string, an
 unindexed name) is scanned for in every file git lists (tracked and
 untracked, ignore rules applied), so config and docs the indexer never parsed
@@ -53,9 +54,11 @@ from repowise.server.mcp_server._edit_sites import (
     _cap_references_per_file,
     _leaf,
     _read_lines,
+    _spelling,
     incomplete_hint,
     reference_edit_set,
 )
+from repowise.server.mcp_server._edit_sites_wider import doc_sites
 from repowise.server.mcp_server._enclosing import enclosing_ranges, mark_enclosing
 from repowise.server.mcp_server._federation import Federation
 from repowise.server.mcp_server._graph_files import graph_file_tests
@@ -112,10 +115,10 @@ _SNIFF_BYTES = 8192
 # text file for its lines. Past this neither is read; it is reported as skipped.
 _MAX_STREAM_BYTES = 64_000_000
 OVER_LINES = f"over {MAX_LINES} lines"
-_KIND_ORDER = {"definition": 0, "import": 1, "call": 2, "reference": 3, "string": 4, "match": 5}
+_KIND_ORDER = {"definition": 0, "import": 1, "call": 2, "reference": 3, "string": 4, "match": 5, "doc": 6}
 # Under the short mixed-query cap, call sites say more than imports.
 _MIXED_KIND_ORDER = {
-    "definition": 0, "call": 1, "import": 2, "reference": 3, "string": 3, "match": 3
+    "definition": 0, "call": 1, "import": 2, "reference": 3, "string": 3, "match": 3, "doc": 4
 }
 _QUOTED = re.compile(r"""^(["'`])(.+)\1$""")
 # One token: a name, a dotted name, a flag or hyphenated name
@@ -1291,10 +1294,10 @@ async def _attach(
 
 def _row_order(mixed: bool) -> Any:
     """Sort key: shipped code before tools and tests within each kind group,
-    every kind for a mixed query, definitions against the rest otherwise."""
+    every kind for a mixed query, otherwise definitions first and documents last."""
     order = _MIXED_KIND_ORDER if mixed else _KIND_ORDER
     return lambda r: (
-        order[r["kind"]] if mixed else r["kind"] != "definition",
+        order[r["kind"]] if mixed else {"definition": 0, "doc": 2}.get(r["kind"], 1),
         ship_rank(r["path"], is_test=r.get("_is_test")),
         order[r["kind"]],
         r.get("repo") or "",
@@ -1623,8 +1626,10 @@ async def _repo_line_rows(
         root = Path(served_root(repository, ctx.path))
         # Past MAX_SYMBOLS a name is too shared for one edit set per symbol.
         flags = await graph_file_tests(session, repository.id)
+        # A question's few lines lead to code, so its documents are only said to exist.
+        question = literal is None and len(query.split()) > 1
         sets, names, unindexed = await _symbol_sources(
-            session, repository.id, root, nodes, spec, flags
+            session, repository.id, root, nodes, spec, flags, list_documents=not question
         )
     with scan_flags(flags):
         served = await _line_rows(root, nodes, sets, literal, response, ctx.alias)
@@ -1672,10 +1677,18 @@ _SHARED_NAME = re.compile(r"(\d+ symbols share this name): definitions only.*")
 
 
 async def _symbol_sources(
-    session: Any, repo_id: str, root: Path, nodes: list[GraphNode], spec: Any, flags: FileTestFlags
+    session: Any,
+    repo_id: str,
+    root: Path,
+    nodes: list[GraphNode],
+    spec: Any,
+    flags: FileTestFlags,
+    *,
+    list_documents: bool,
 ) -> tuple[list[dict[str, Any]] | None, list[str], list[str]]:
     """``(edit sets, names, unindexed files holding them)`` for *nodes*; the
-    sets are ``None`` past ``MAX_SYMBOLS``. One git grep per name serves both."""
+    sets are ``None`` past ``MAX_SYMBOLS``. The documents naming them are one
+    set more, except in a scope, which reads its own. One git grep per name serves all."""
     with line_read_memo():
         sets = (
             None
@@ -1689,7 +1702,25 @@ async def _symbol_sources(
         # A name past MAX_SYMBOLS serves definitions only and already says it
         # is not every match, so it pays for no extra grep.
         unindexed = await _unindexed_holders(root, names, spec, flags) if sets else []
+        if sets and not search_scope():
+            sets.append(
+                await asyncio.to_thread(
+                    _document_set, root.resolve(), nodes, spec, listed=list_documents
+                )
+            )
     return sets, names, unindexed
+
+
+def _document_set(
+    root: Path, nodes: list[GraphNode], spec: Any, *, listed: bool
+) -> dict[str, Any]:
+    """The documents naming *nodes*, in the shape of an edit set; see :func:`doc_sites`."""
+    spelled = {(_bare_name(n), _spelling(n).other) for n in nodes}
+    sets = [doc_sites(root, name, word, spec, listed=listed) for name, word in spelled]
+    return {
+        "sites": [r for rows, _ in sets for r in rows],
+        "reasons": [why for _, reasons in sets for why in reasons],
+    }
 
 
 async def _with_unindexed_definitions(
@@ -1776,8 +1807,28 @@ async def _line_rows(
     if sets:
         return _merge(sets)
     if literal:
-        return await asyncio.to_thread(_scan_listed, root, *literal)
+        return await asyncio.to_thread(_literal_rows, root, *literal)
     return None
+
+
+def _literal_rows(root: Path, needle: str, word: bool) -> tuple[list[dict[str, Any]], list[str]]:
+    """:func:`_scan_listed`, where a text no line holds as a whole word but some
+    hold inside a longer one (``app-other`` in ``app-other-$VERSION.zip``) is not
+    settled by an empty list."""
+    with line_read_memo():
+        rows, reasons = _scan_listed(root, needle, word)
+        if rows or not word:
+            return rows, reasons
+        inside, cut = _scan_listed(root, needle, False)
+    if not inside:
+        reasons += [r for r in cut if r not in reasons]
+    else:
+        count = f"{'at least ' if cut else ''}{len(inside)} line{'s' * (len(inside) > 1)}"
+        reasons.append(
+            f"no line has {needle} as a whole word, {count} inside a longer one:"
+            f""" search '"{needle}"' to list them"""
+        )
+    return rows, reasons
 
 
 def _ambiguous_rows(

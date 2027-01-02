@@ -133,7 +133,8 @@ async def test_a_generated_definition_of_an_indexed_name_is_listed(tree, query):
     assert ("rpc/flipt.pb.go", 5, "definition") in definitions, rows
     # A doc line spelling the declaration is no definition.
     assert not any(r[0] == "docs/api.md" for r in definitions), rows
-    assert out["complete"] is True
+    # A name's search lists the document, a question only says that it is there.
+    assert ("docs/api.md", 1, "doc") in rows or "docs/api.md" in str(out.get("reasons"))
 
 
 @pytest.mark.asyncio

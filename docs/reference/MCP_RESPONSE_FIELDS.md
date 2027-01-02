@@ -248,8 +248,8 @@ Top level: `targets`, `_meta`, `ignored_arguments`, `suspects` when asked, and `
 Every live line naming a symbol target, as `{path, line, kind, text}` with kind `definition`, `import`, `call`, `reference` or `string` (a string holding only the name, such as a mock patch target). A `complete` list is the whole rename edit set, apart from the private files `not_searched` names. Otherwise `reasons` says why, and `hint` gives the `search_codebase` regex query that lists every live line naming the symbol. Three more kinds follow the code sites:
 
 - `reexport`: a barrel that hands the symbol on without naming it (`export * from`, `from module import *`)
-- `same_name`: another symbol with the same name, listed when at most 5 exist
-- `doc`: the first line of each document naming the symbol, with `mentions` counting the rest
+- `same_name`: another symbol with the same name, listed when at most 5 exist, else counted in `same_name_omitted`. Names every class or module has, such as `__init__`, are not counted
+- `doc`: the first line of each document naming the symbol, with `mentions` counting the rest. Release notes and vendored, generated or excluded documents are left out. A document too large to read, or one that holds a name under 3 letters, makes the list incomplete
 
 Each file maps kinds to line numbers, plus `in`, the indexed symbol (`Owner.member`) holding each listed line in production files.
 
@@ -372,7 +372,7 @@ Each target gets an equal share of the budget. Over its share, a target drops sy
 
 - **Rows:** `path` is the openable repo-relative file (there is no `file` key). `symbols` lists other matches in the file as `name:line`. `matched_lines` gives up to 3 live lines on the first three page rows. `sources` is `fts`, `vector`, `symbol` or a mix.
 - **`source`** on a symbol row is the live body of a uniquely named symbol of at most 20 lines and 4,000 characters. It sets `_meta.complete`, so no `get_symbol` call is needed.
-- **`lines`** for one to three exact symbols is their `get_context` [references](#references), else a live token scan. A quoted token (`"cls"`) matches as a string in any quote style, or as a whole word when no string holds it. `in` names the symbol a row sits in. `lines` match case and `results` do not, so a name spelled in another case returns the symbol, no lines and `complete: false`. `hint` gives the regex query that lists every line when the set is not complete. Cut rows are counted in `lines_omitted` and pages dropped beside a definition in `pages_omitted`. A multi-word query caps `lines` at 15.
+- **`lines`** for one to three exact symbols is their `get_context` [references](#references), else a live token scan. A quoted token (`"cls"`) matches as a string in any quote style, or as a whole word when no string holds it. Each document writing the name follows the code as one `doc` row, its first line, with `mentions` and `lines` when there are more. A multi-word question only says that they exist, in `reasons`. An unquoted token that only occurs inside a longer one gives no lines, `complete: false` and the query that lists them. `in` names the symbol a row sits in. `lines` match case and `results` do not, so a name spelled in another case returns the symbol, no lines and `complete: false`. `hint` gives the regex query that lists every line when the set is not complete. Cut rows are counted in `lines_omitted` and pages dropped beside a definition in `pages_omitted`. A multi-word query caps `lines` at 15.
 - Outside `mode="symbol"`, `limit` counts distinct files. Non-test symbols rank first unless `kind="test"`.
 - **Document sections** are the heading sections of Markdown files and extracted documents (PDF, Office), written at index time with no model call. When code rows are present, a section never ranks above the first three code rows and at most two are served. `kind="doc"` lifts both limits.
 

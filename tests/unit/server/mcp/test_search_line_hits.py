@@ -127,6 +127,53 @@ async def test_identifier_query_returns_its_edit_set(tree):
 
 
 @pytest.mark.asyncio
+async def test_documents_writing_a_symbols_name_follow_its_code(tree):
+    (tree / "docs").mkdir()
+    (tree / "docs" / "use.md").write_text("# Use\n\n`backend_of(x)`\nand backend_of again\n")
+    (tree / "docs" / "longer.md").write_text("backend_of_all\n")
+    (tree / "docs" / "old.md").write_text("backend_of\n")
+    (tree / ".repowise").mkdir()
+    (tree / ".repowise" / "config.yaml").write_text("exclude_patterns: [docs/old.md]\n")
+
+    out = await search_codebase("backend_of", mode="symbol")
+
+    assert _rows(out)[2:] == [("app/widget.py", 6, "call"), ("docs/use.md", 3, "doc")]
+    assert out["lines"][-1]["lines"] == [3, 4]
+    assert out["complete"] is True, out.get("reasons")
+
+
+@pytest.mark.asyncio
+async def test_a_question_says_that_documents_name_the_symbol(tree):
+    (tree / "README.md").write_text("Use `backend_of`.\n")
+
+    out = await search_codebase("where is backend_of used")
+
+    assert "doc" not in {r["kind"] for r in out["lines"]}
+    assert out["complete"] is False
+    assert "documents that name it are not listed: README.md" in out["reasons"]
+
+
+def test_a_file_lost_between_the_two_scans_is_said(tmp_path, monkeypatch):
+    def _scan(_root, _needle, word):
+        return [], [] if word else ["unreadable: a.py"]
+
+    monkeypatch.setattr(_line_hits, "_scan_listed", _scan)
+
+    assert _line_hits._literal_rows(tmp_path, "app-other", True) == ([], ["unreadable: a.py"])
+
+
+@pytest.mark.asyncio
+async def test_a_text_only_inside_a_longer_one_is_not_settled_by_an_empty_list(tree):
+    out = await search_codebase("acme-cl", mode="symbol")
+
+    assert out["lines"] == [] and out["complete"] is False
+    assert "1 line inside a longer one" in out["reasons"][0]
+    # The query the reason gives does list it.
+    again = await search_codebase(out["reasons"][0].split("'")[1])
+    assert [r[:2] for r in _rows(again)] == [("app/widget.py", 8)]
+
+
+@pytest.mark.asyncio
 async def test_literal_number_is_scanned_with_definition_first(tree):
     out = await search_codebase("47821")
 

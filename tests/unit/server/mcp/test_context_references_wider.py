@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import subprocess
 from datetime import UTC, datetime
 
 import pytest
 
 from repowise.core.persistence.models import GraphEdge, GraphNode
 from repowise.server.mcp_server import _edit_sites, _edit_sites_wider, _meta
-from repowise.server.mcp_server._edit_sites import reference_edit_set
+from repowise.server.mcp_server._edit_sites import edit_set_block, reference_edit_set
 
 _NOW = datetime(2026, 3, 19, 12, 0, 0, tzinfo=UTC)
 
@@ -119,6 +120,7 @@ async def test_a_mirrored_constant_and_the_docs_naming_it_are_listed(session, re
         ("cli/blocks.py", 1, "same_name"),
         ("docs/tools.md", 3, "doc"),
     ]
+    assert "same_name_omitted" not in await edit_set_block(session, repo_id, tmp_path, node)
     assert out["sites"][-1]["mentions"] == 2
     assert out["complete"] is True, out.get("reasons")
 
@@ -153,6 +155,51 @@ async def test_a_common_name_lists_no_same_name_definitions(session, repo_id, tm
     out = await reference_edit_set(session, repo_id, tmp_path, nodes[0], wider=True)
 
     assert not [s for s in _sites(out) if s[2] == "same_name"]
+    block = await edit_set_block(session, repo_id, tmp_path, nodes[0])
+    assert block["same_name_omitted"] == _edit_sites_wider.MAX_SAME_NAME + 1
+    assert block["complete"] is True, block.get("reasons")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "docs", "why"),
+    [
+        ("go", {"docs/use.md": "Call go() first.\n"}, "that name it"),
+        ("go", {"docs/use.md": "a good one\n"}, None),
+        ("run_all", {"docs/big.md": "run_all\n" + "x" * 2_000_001}, "too large"),
+    ],
+)
+@pytest.mark.parametrize("git", [True, False])
+async def test_a_document_not_listed_is_never_silent(
+    session, repo_id, tmp_path, name, docs, why, git
+):
+    _write(tmp_path, {"srv/run.py": f"def {name}():\n    pass\n", **docs})
+    if git:
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+        subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True, capture_output=True)
+    node = _node(repo_id, f"srv/run.py::{name}", language="python")
+    session.add(node)
+    await session.flush()
+
+    out = await reference_edit_set(session, repo_id, tmp_path, node, wider=True)
+
+    reasons = [r for r in out.get("reasons", []) if "documents" in r]
+    assert (why in reasons[0] and next(iter(docs)) in reasons[0]) if why else not reasons
+
+
+@pytest.mark.asyncio
+async def test_a_copied_document_is_not_listed(session, repo_id, tmp_path):
+    _write(
+        tmp_path,
+        {"srv/run.py": "def run_all():\n    pass\n", "third_party/lib/README.md": "run_all\n"},
+    )
+    node = _node(repo_id, "srv/run.py::run_all", language="python")
+    session.add(node)
+    await session.flush()
+
+    out = await reference_edit_set(session, repo_id, tmp_path, node, wider=True)
+
+    assert _sites(out) == [("srv/run.py", 1, "definition")]
 
 
 @pytest.mark.asyncio

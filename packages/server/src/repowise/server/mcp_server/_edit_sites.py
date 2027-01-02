@@ -152,6 +152,26 @@ def _bare_name(node: GraphNode) -> str:
     return id_segment_name((node.name or node.node_id).split("::")[-1].split(".")[-1])
 
 
+# Strings (the group) and comments, whose brackets close no statement.
+_NOT_CODE = re.compile(
+    r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"""
+    r"|//[^\n]*|/\*.*?\*/|(?<!\S)#[^\n]*",
+    re.DOTALL,
+)
+
+
+def _brackets(text: str, commented: bool) -> tuple[int, bool]:
+    """How many more brackets one line of code opens than it closes, and whether it
+    ends inside a ``/*`` comment; *commented* when it starts in one."""
+    if commented:
+        _, closed, text = text.partition("*/")
+        if not closed:
+            return 0, True
+    code, opened, _ = _NOT_CODE.sub("", text).partition("/*")
+    depth = sum(code.count(c) for c in "({[") - sum(code.count(c) for c in ")}]")
+    return depth, bool(opened)
+
+
 def _import_lines(lines: list[str], start: re.Pattern[str] = _IMPORT_START) -> set[int]:
     """1-based line numbers that belong to a statement opening with *start*."""
     out: set[int] = set()
@@ -160,11 +180,12 @@ def _import_lines(lines: list[str], start: re.Pattern[str] = _IMPORT_START) -> s
         if not start.match(lines[i]):
             i += 1
             continue
-        depth = 0
+        depth, commented = 0, False
         while i < len(lines):
             text = lines[i]
             out.add(i + 1)
-            depth += sum(text.count(c) for c in "({[") - sum(text.count(c) for c in ")}]")
+            change, commented = _brackets(text, commented)
+            depth += change
             i += 1
             if depth <= 0 and not text.rstrip().endswith("\\"):
                 break
@@ -198,13 +219,14 @@ def _import_source(lines: list[str], n: int) -> str | None:
 
 def _statement_module(lines: list[str], head: int, n: int) -> str | None:
     """The module named by the statement opening at index *head* and holding line *n*."""
-    depth = 0
+    depth, commented = 0, False
     for i in range(head, min(len(lines), n + _IMPORT_SCAN_LINES)):
         if i > head and i >= n and _IMPORT_START.match(lines[i]):
             return None  # the next statement: an unbalanced bracket never closed this one
         if m := _IMPORT_SOURCE.search(lines[i]):
             return next(g for g in m.groups() if g)
-        depth += sum(lines[i].count(c) for c in "({[") - sum(lines[i].count(c) for c in ")}]")
+        change, commented = _brackets(lines[i], commented)
+        depth += change
         if depth <= 0 and i >= n - 1:
             return None
     return None
@@ -791,6 +813,12 @@ def _declared_slots(lines: list[str]) -> set[tuple[int, int]] | None:
     return slots
 
 
+# ``export { a } from "./b"`` hands a name on without binding it in its own file.
+_REEXPORT = re.compile(
+    r"""\bexport\s*(?:type\s*)?(?:\{[^{}]*\}|\*(?:\s*as\s+[\w$]+)?)\s*from\s*["'][^"'\n]*["']"""
+)
+
+
 class _Foreign:
     """Uses in one importing file that name something other than the symbol.
 
@@ -821,7 +849,10 @@ class _Foreign:
         self, lines: list[str], imports: set[int], name: str, prose: _ProseLines, python: bool
     ):
         self._python = python
-        self._words = {w for n in imports for w in _IDENT.findall(lines[n - 1])}
+        text = "\n".join(lines[n - 1] for n in sorted(imports))
+        if not python:
+            text = _REEXPORT.sub("", _NOT_CODE.sub(lambda m: m[1] or " ", text))
+        self._words = set(_IDENT.findall(text))
         self._bare = name in self._words or any(
             _PY_STAR_IMPORT.search(lines[n - 1]) for n in imports
         )
@@ -1300,8 +1331,9 @@ _TRAILING_KINDS = {"same_name": 1, "doc": 2}
 
 def _cap_references_per_file(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """*sites* with plain references and strings past the per-file cap dropped;
-    other kinds always stay, and a set of at most ``SMALL_SET_LINES`` rows stays whole."""
-    if len(sites) <= SMALL_SET_LINES:
+    other kinds always stay, and a set of at most ``SMALL_SET_LINES`` code rows stays whole."""
+    # Documents never cost code its lines.
+    if sum(s["kind"] != "doc" for s in sites) <= SMALL_SET_LINES:
         return sites
     seen: Counter[tuple[str | None, str]] = Counter()
     kept: list[dict[str, Any]] = []
@@ -2330,12 +2362,14 @@ async def edit_set_block(
     import | call | alias (a use through an import alias) | reference | string |
     reexport | same_name (another symbol of that name) | doc, and with
     *prose* also prose (a comment, docstring or sentence naming it; counted
-    in ``prose_lines`` otherwise). ``sites_total`` counts every listed line.
+    in ``prose_lines`` otherwise). ``sites_total`` counts every listed line,
+    ``same_name_omitted`` the other symbols of that name when they are too many to list.
     Past the block's share of the response budget the leading files are
     served and the rest go to *collector*, with ``files_total`` and
     ``complete: false``: nothing is left out without its count. With
     *rename_to* each served file also carries ``edits`` (see :func:`_rename_edits`).
     """
+    from repowise.server.mcp_server import _edit_sites_wider as wide
     from repowise.server.mcp_server._line_hits import line_read_memo
 
     # The candidate files and the document rows grep the same name: one git
@@ -2344,6 +2378,7 @@ async def edit_set_block(
         sites, reasons = await _edit_set(
             session, repo_id, repo_root, node, wider=True, exclude_spec=exclude_spec
         )
+    twins = await wide.same_name_omitted(session, repo_id, node, _bare_name(node))
     by_file, left_out = _file_lines(sites, prose)
     budget = int(effective_char_budget() * _BLOCK_SHARE)
     # ``in`` only adds bytes, so the files that fit with it are a prefix of
@@ -2383,6 +2418,8 @@ async def edit_set_block(
         out["edits_omitted"] = list(left)
     if left_out:
         out["prose_lines"] = left_out
+    if twins:
+        out["same_name_omitted"] = twins
     if reasons:
         out["reasons"] = reasons
         # The budget cut names its own way back; any other reason means lines
@@ -2580,7 +2617,9 @@ async def _widen(
     seen = {(s["path"], s["line"]) for s in sites}
     found = await asyncio.to_thread(wide.reexport_sites, root, files, node.file_path)
     found += await wide.same_name_sites(session, repo_id, root, node, name)
-    docs, reasons = await asyncio.to_thread(wide.doc_sites, root, name, _spelling(node).other)
+    docs, reasons = await asyncio.to_thread(
+        wide.doc_sites, root, name, _spelling(node).other, exclude_spec
+    )
     for site in found + docs:
         if is_excluded(site["path"], exclude_spec):
             continue
