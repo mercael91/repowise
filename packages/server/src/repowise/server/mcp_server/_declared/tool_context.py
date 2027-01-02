@@ -33,8 +33,9 @@ async def get_context(
     decision titles; either risk cue means get_risk if listed. Batch targets
     in one call. Whole file, body-elided and line-verified: include=["skeleton"]
     in ONE call, or Read it; never one call per signature. Rename:
-    include=["references"] is the whole edit set when `complete`. Which
-    files in a directory lack tests: include=["files"] on it.
+    include=["references"] is every use of the exact name when `complete`;
+    search for other spellings (client-ID, CLIENT_ID) and strings built at
+    run time. Which files in a directory lack tests: include=["files"] on it.
 
     Args:
         targets: Paths, "path::Symbol", "component:<name>", "change:<pr-123 or sha>",

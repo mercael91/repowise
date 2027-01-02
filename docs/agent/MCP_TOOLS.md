@@ -220,7 +220,7 @@ Target kinds:
 - `change:<id>` (`change:pr-123` or a commit sha): one [Change Record](../reference/CLI_REFERENCE.md#repowise-changes).
 - `package:<name>` (`package:requests`, `package:npm:lodash`): where a package is imported ([PACKAGE_USAGE.md](../reference/PACKAGE_USAGE.md)).
 
-**Returns** `targets` (one card each), plus `dropped_targets` and `recovery` when the budget forced targets out ([fields](../reference/MCP_RESPONSE_FIELDS.md#get_context)). A symbol row's line range is what to read for its body. Before concluding nothing calls a symbol, read the `*_basis` beside an empty `callers` list. `references` gives a rename's edit set.
+**Returns** `targets` (one card each), plus `dropped_targets` and `recovery` when the budget forced targets out ([fields](../reference/MCP_RESPONSE_FIELDS.md#get_context)). A symbol row's line range is what to read for its body. Before concluding nothing calls a symbol, read the `*_basis` beside an empty `callers` list. `references` lists the uses of the exact name for a rename; search for other spellings yourself.
 
 ```
 get_context(targets=["src/auth/middleware.ts", "src/api/routes.ts"], include=["callers"])

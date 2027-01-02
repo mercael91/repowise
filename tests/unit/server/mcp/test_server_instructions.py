@@ -15,7 +15,7 @@ from repowise.server.mcp_server import mcp
 # Well under the 2,000 chars some hosts keep.
 _MAX_INSTRUCTIONS_CHARS = 1500
 #: The base text before a repository or workspace line is added.
-_BASE_INSTRUCTIONS_CHARS = 700
+_BASE_INSTRUCTIONS_CHARS = 790
 
 
 def test_instructions_fit_the_length_cap() -> None:
@@ -30,6 +30,22 @@ def test_instructions_say_when_each_tool_replaces_a_text_search() -> None:
     assert 'include=["files"]' in text
     assert "get_risk" in text and "get_change_risk" in text and "get_why" in text
     assert "repowise update" not in text
+
+
+def test_every_text_says_a_complete_list_holds_the_exact_name_only() -> None:
+    # An agent told to skip grep at a complete list missed client-ID for client_id.
+    from repowise.core.agent_steer import AGENT_STEER_DEFERRED
+    from repowise.core.registry.instructions import TOOL_LINES
+
+    docs = {t.name: " ".join(t.description.split()) for t in mcp._tool_manager.list_tools()}
+    for text in (
+        TOOL_LINES["search_codebase"],
+        docs["search_codebase"],
+        docs["get_context"],
+    ):
+        assert "exact" in text
+        assert "other spellings (client-ID, CLIENT_ID) and strings built at run time" in text
+    assert "except for other spellings (client-ID) and run-time strings" in AGENT_STEER_DEFERRED
 
 
 def test_instructions_stay_short() -> None:

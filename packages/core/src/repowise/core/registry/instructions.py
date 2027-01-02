@@ -18,10 +18,11 @@ from collections.abc import Iterable, Sequence
 _HEAD = "Call repowise first for where/how/why questions about this repo's code."
 
 TOOL_LINES = {
-    "search_codebase": "- search_codebase(query) finds an identifier or literal: `lines` are read "
-    "from live files; `complete: true` means every match.",
+    "search_codebase": "- search_codebase(query) finds an identifier or literal: `lines` from "
+    "live files; `complete: true` means every exact match. Search other spellings "
+    "(client-ID, CLIENT_ID) and strings built at run time yourself.",
     "get_context": '- get_context(targets=[symbol], include=["references"]) before a rename: a '
-    '`complete` list is the whole edit set. include=["files"] on a directory '
+    '`complete` list is every use of that exact name. include=["files"] on a directory '
     "lists its files and tests.",
     "get_answer": "- get_answer(question): one how/where/why question per call.",
 }

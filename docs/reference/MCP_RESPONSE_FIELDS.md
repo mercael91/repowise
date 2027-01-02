@@ -245,7 +245,7 @@ Top level: `targets`, `_meta`, `ignored_arguments`, `suspects` when asked, and `
 
 ### references
 
-Every live line naming a symbol target, as `{path, line, kind, text}` with kind `definition`, `import`, `call`, `reference` or `string` (a string holding only the name, such as a mock patch target). A `complete` list is the whole rename edit set, apart from the private files `not_searched` names. Otherwise `reasons` says why, and `hint` gives the `search_codebase` regex query that lists every live line naming the symbol. Three more kinds follow the code sites:
+Every live line naming a symbol target, as `{path, line, kind, text}` with kind `definition`, `import`, `call`, `reference` or `string` (a string holding only the name, such as a mock patch target). A `complete` list is every place that writes this exact name in indexed code and in documents, apart from the private files `not_searched` names. Other spellings (`client-ID`, `CLIENT_ID` for `client_id`) and strings built at run time are not in it: search for those before a rename or removal. Otherwise `reasons` says why, and `hint` gives the `search_codebase` regex query that lists every live line naming the symbol. Three more kinds follow the code sites:
 
 - `reexport`: a barrel that hands the symbol on without naming it (`export * from`, `from module import *`)
 - `same_name`: another symbol with the same name, listed when at most 5 exist, else counted in `same_name_omitted`. Names every class or module has, such as `__init__`, are not counted
@@ -358,8 +358,8 @@ Each target gets an equal share of the budget. Over its share, a target drops sy
 | `exact_match`, `note` | Whether an indexed symbol has the name asked for. When none has, `note` says so and what the results are instead |
 | `lines` | Identifier, literal, alternation or regex query: `{path, line, kind, text}`, definitions first, max 50. An `a\|b` query serves one group per alternative |
 | `matched_as` | `alternation` or `regex`: how a grep-shaped query was read |
-| `unmatched` | Alternatives with no line. With `complete: true` they occur nowhere |
-| `complete`, `reasons` | Whether `lines` is every match (in `scope`, when one is given), and why not |
+| `unmatched` | Alternatives with no line. With `complete: true` no line has that exact text |
+| `complete`, `reasons` | Whether `lines` is every line with that exact text (in `scope`, when one is given), and why not. Other spellings and strings built at run time are not covered |
 | `not_searched` | Always there beside `complete`: the [private files](../agent/MCP_TOOLS.md#private-files) no search reads |
 | `scope_note`, `scope_suggestions` | The prefixes of `scope` no indexed file lives under. With none left nothing is searched, `note` says so and the suggestions are the nearest directories. A scoped search that finds nothing names where it looked |
 

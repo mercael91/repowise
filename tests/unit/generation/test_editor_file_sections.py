@@ -143,8 +143,8 @@ _STEER_DEFERRED = (
     "how/where/why questions, search_codebase for an identifier, get_context for "
     "callers or a file) before Grep, find or reading files, and pass this rule on in "
     "any subagent brief. Use what it returns: open a cited file only for lines it did "
-    "not show, and skip Grep when it marks a list complete. To edit a file you already "
-    "know, go straight to it."
+    "not show, and skip Grep when it marks a list complete, except for other spellings "
+    "(client-ID) and run-time strings. To edit a file you already know, go straight to it."
 )
 _POINTER = (
     'Recorded decisions govern some files: `get_why(targets=["<file>"])` '

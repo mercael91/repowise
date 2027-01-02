@@ -9,7 +9,7 @@ unindexed name) is scanned for in every file git lists (tracked and
 untracked, ignore rules applied), so config and docs the indexer never parsed
 are read too. git grep narrows that list to the files holding the token;
 without it the scan reads source files first. ``complete`` is true only when
-nothing was skipped or capped, so the lines are every match.
+nothing was skipped or capped, so the lines are every one with that exact text.
 """
 
 from __future__ import annotations

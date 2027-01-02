@@ -38,8 +38,10 @@ async def search_codebase(
     get_context. Identifier, literal, `a|b|c` or regex queries return
     `lines` (path, line, kind, text; definitions first, one group per
     alternative; `in` names the enclosing symbol until it changes) read
-    from live files; when `complete` is true they are every match, so no
-    grep is needed. `candidates` lists distinct files to Read, best first.
+    from live files; when `complete` is true they are every line with that
+    exact text, so grep only for other spellings (client-ID, CLIENT_ID) and
+    strings built at run time. `candidates` lists distinct files to Read,
+    best first.
 
     Args:
         query: Identifier, `a|b` alternation, regex, path, or natural language.
