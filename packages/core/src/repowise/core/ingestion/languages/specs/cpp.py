@@ -26,6 +26,7 @@ INCLUDE_FRAGMENT_EXTENSIONS: frozenset[str] = frozenset({".inl", ".ipp", ".tpp",
 SPEC = LanguageSpec(
     tag="cpp",
     display_name="C++",
+    constructor_named_after_class=True,
     import_support="full",
     # GoogleTest conventions: foo_test.cc / foo_unittest.cc / test_foo.cpp,
     # and the helpers tests share (abseil's cord_test_helpers.h,

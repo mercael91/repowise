@@ -5,6 +5,7 @@ from ..spec import LanguageSpec
 SPEC = LanguageSpec(
     tag="dart",
     display_name="Dart",
+    constructor_named_after_class=True,
     import_support="full",
     # package:test convention: test/foo_test.dart.
     test_stem_suffixes=("_test",),

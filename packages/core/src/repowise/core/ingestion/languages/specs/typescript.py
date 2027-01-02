@@ -94,6 +94,7 @@ BUILTIN_METHODS: frozenset[str] = frozenset(
 SPEC = LanguageSpec(
     tag="typescript",
     display_name="TypeScript",
+    constructor_names=("constructor",),
     import_support="full",
     # ``.test-d.`` is the type-test convention tsd and vitest's typecheck mode
     # collect (``index.test-d.ts``): assertions on types, run by the test runner.

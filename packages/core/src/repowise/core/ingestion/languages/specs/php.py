@@ -5,6 +5,7 @@ from ..spec import LanguageSpec
 SPEC = LanguageSpec(
     tag="php",
     display_name="PHP",
+    constructor_names=("__construct",),
     # Live-validated on Slim @ e12cb05: PSR-4 + file-based requires —
     # 5% orphans; externals are real composer deps (no vendor/ checked in).
     import_support="full",

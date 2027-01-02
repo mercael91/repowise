@@ -168,6 +168,15 @@ class LanguageSpec:
     # of a file's importers is then its unit's, never the file's own, so text
     # that quotes one says so (:meth:`LanguageRegistry.import_unit`).
     import_unit: str = ""
+    # Files of one folder use each other's names without an import (a Go or Java
+    # package), so a name that moves within its folder leaves every user as it is.
+    same_folder_needs_no_import: bool = False
+    # A method stands outside its type, so one that goes to another file of the package
+    # still belongs to it (Go receivers).
+    methods_outside_type: bool = False
+    # How a class writes its constructor: under a fixed name, or under its own.
+    constructor_names: tuple[str, ...] = ()  # ("constructor",)
+    constructor_named_after_class: bool = False
 
     # -- Builtins --------------------------------------------------------
     builtin_calls: frozenset[str] = field(default_factory=frozenset)

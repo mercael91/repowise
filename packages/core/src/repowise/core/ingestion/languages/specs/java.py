@@ -5,6 +5,8 @@ from ..spec import LanguageSpec
 SPEC = LanguageSpec(
     tag="java",
     display_name="Java",
+    constructor_named_after_class=True,
+    same_folder_needs_no_import=True,
     import_support="full",
     # JUnit/Maven conventions: FooTest/FooTests/FooIT; Surefire/Failsafe roots.
     test_camel_suffixes=("Test", "Tests", "IT"),

@@ -8,6 +8,7 @@ from .typescript import BUILTIN_TYPES as _TS_BUILTIN_TYPES
 SPEC = LanguageSpec(
     tag="javascript",
     display_name="JavaScript",
+    constructor_names=("constructor",),
     import_support="full",
     test_infixes=(".test.", ".spec.", ".e2e."),
     test_dir_paths=("cypress/support", "cypress/fixtures"),

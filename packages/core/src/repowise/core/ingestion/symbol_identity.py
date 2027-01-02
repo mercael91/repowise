@@ -71,12 +71,14 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
+from pathlib import PurePosixPath
 from typing import Any
 
 from ..ids import SYMBOL_SEP
 from .decorator_names import property_mutator_role
 from .lang_helpers import swift
 from .lang_helpers.python import is_local
+from .languages.registry import REGISTRY
 from .models import Symbol
 from .return_types import signature_parameter_count, signature_parameters
 from .type_names import strip_type_arguments, type_argument_count
@@ -203,6 +205,24 @@ def constructed_class(symbol_id: str) -> str | None:
 
 #: The constructors whose calls lead to the class, and the files that hold them.
 _CONSTRUCTED_IN = {"__init__": (".py", ".pyi"), "init": (".swift",)}
+
+
+def is_constructor(symbol_id: str) -> bool:
+    """Whether a call of *symbol_id* is written with the name of its class.
+
+    Wider than :func:`constructed_class`, which also says where a caller is counted.
+    """
+    if constructed_class(symbol_id) is not None:
+        return True
+    owner, _, name = base_symbol_id(symbol_id).rpartition("::")
+    extension = PurePosixPath(file_of_symbol(symbol_id)).suffix.lower()
+    spec = REGISTRY.get(REGISTRY.from_extension(extension))
+    if spec is None or SYMBOL_SEP not in owner:
+        return False
+    class_name = _GENERIC_ARITY.sub("", owner.rpartition("::")[2])
+    return name in spec.constructor_names or (
+        spec.constructor_named_after_class and name == class_name
+    )
 
 
 def constructs_label(class_id: str) -> str:

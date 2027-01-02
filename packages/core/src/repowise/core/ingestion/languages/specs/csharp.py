@@ -5,6 +5,7 @@ from ..spec import LanguageSpec
 SPEC = LanguageSpec(
     tag="csharp",
     display_name="C#",
+    constructor_named_after_class=True,
     import_support="full",
     # xUnit/NUnit conventions: FooTest(s)/FooSpec(s); sibling Foo.Tests/
     # and BDD-style Foo.Specs/ projects (Polly's test/Polly.Specs), plus the
