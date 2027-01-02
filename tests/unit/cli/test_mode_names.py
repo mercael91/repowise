@@ -83,7 +83,6 @@ _SURFACES = [
     "commands/coverage_cmd.py",
     "commands/dead_code_cmd.py",
     "commands/generate_cmd/command.py",
-    "commands/health_cmd/codegen.py",
     "commands/health_cmd/command.py",
     "commands/health_cmd/persist.py",
     "commands/health_cmd/refactoring_targets.py",

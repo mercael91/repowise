@@ -74,14 +74,16 @@ DEFAULT_TOOLS = LEAN_TOOLS | {"get_change_risk", "get_dead_code", "get_health", 
 
 # The built-in tools off by default, by name; the workspace-only ones do nothing
 # outside a workspace.
-OPT_IN_TOOLS = frozenset(
-    {"generate_refactoring_code", "get_dependency_path", "get_execution_flows", "set_finding_status"}
-)
+OPT_IN_TOOLS = frozenset({"get_dependency_path", "get_execution_flows", "set_finding_status"})
 OPT_IN_WORKSPACE_TOOLS = frozenset({"get_architecture", "get_blast_radius", "get_conformance"})
 
 # Every built-in tool, so a name can be checked where no tool module is imported.
 # A test holds the list to the server's.
 BUILTIN_TOOLS = DEFAULT_TOOLS | LEAN_WORKSPACE_EXTRAS | OPT_IN_TOOLS | OPT_IN_WORKSPACE_TOOLS
+
+# Tools a release took away, which a saved selection may still name. Such a name
+# is no typo: it lists nothing, and a list that holds only it stays an exact list.
+RETIRED_TOOLS = frozenset({"generate_refactoring_code"})
 
 # Agent slugs (repowise.core.agents.identity) whose host defers MCP tool
 # schemas until the model searches for them, so a larger surface costs only
@@ -135,15 +137,20 @@ def known_tools() -> frozenset[str]:
 
 
 def unknown_tokens(override: str | Sequence[str] | None) -> list[str]:
-    """The tokens of *override* that name no profile and no tool."""
+    """The tokens of *override* that name no profile and no tool, past or present."""
     profile, rest = split_profile(normalize_override(override))
     # A sign means something after a profile or where every token has one. In a
     # plain list it is part of the name, and no tool has such a name.
     signed = profile is not None or is_delta(rest)
     names = {t: t[1:] if signed and t[0] in "+-" else t for t in rest}
-    unknown = [t for t in rest if names[t] not in BUILTIN_TOOLS]
+    unknown = [t for t in rest if names[t] not in BUILTIN_TOOLS | RETIRED_TOOLS]
     # Loading plugins costs time, so only a name no built-in tool has asks for them.
     return [t for t in unknown if names[t] not in known_tools()] if unknown else []
+
+
+def retired_tokens(override: str | Sequence[str] | None) -> list[str]:
+    """The tokens of *override* that name a tool a release took away."""
+    return [t for t in normalize_override(override) or () if t.lstrip("+-") in RETIRED_TOOLS]
 
 
 def checked_override(override: str | Sequence[str] | None) -> list[str] | None:
@@ -205,7 +212,8 @@ def _resolve_name(
     """Return *raw* when an override may enable it, logging why it may not."""
     entry = catalog.get(raw)
     if entry is None:
-        _log.warning("Ignoring unknown MCP tool in selection: %r", raw)
+        what = "removed" if raw in RETIRED_TOOLS else "unknown"
+        _log.warning("Ignoring %s MCP tool in selection: %r", what, raw)
         return None
     if raw in usable:
         return raw
@@ -323,7 +331,7 @@ def resolve_enabled_tools(
     profile, rest = split_profile(normalize_override(override))
     if profile is None and rest and not is_delta(rest):
         named = _allowlist(rest, catalog, usable, is_workspace=is_workspace)
-        if not catalog.keys().isdisjoint(rest):
+        if not (catalog.keys() | RETIRED_TOOLS).isdisjoint(rest):
             return named
         _log.warning(
             "No name in the MCP tool selection %s is a tool; using the %s profile instead",
@@ -349,7 +357,7 @@ def candidate_tools(
     """
     profile, rest = split_profile(normalize_override(override))
     if profile is None and rest and not is_delta(rest):
-        if not BUILTIN_TOOLS.isdisjoint(rest):
+        if not (BUILTIN_TOOLS | RETIRED_TOOLS).isdisjoint(rest):
             return frozenset(rest)
         # Resolving may fall back to the default surface, so load it too.
         extras = LEAN_WORKSPACE_EXTRAS if is_workspace else frozenset()
@@ -401,6 +409,7 @@ __all__ = [
     "OPT_IN_TOOLS",
     "OPT_IN_WORKSPACE_TOOLS",
     "PROFILES",
+    "RETIRED_TOOLS",
     "STANDARD",
     "AvailabilityFacts",
     "checked_override",
@@ -411,6 +420,7 @@ __all__ = [
     "listed_default_tools",
     "normalize_override",
     "resolve_enabled_tools",
+    "retired_tokens",
     "split_profile",
     "unknown_tokens",
 ]

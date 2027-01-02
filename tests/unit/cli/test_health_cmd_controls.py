@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
 from click.testing import CliRunner
 from rich.console import Console
 
@@ -42,6 +43,15 @@ def test_an_unknown_value_is_refused_rather_than_silently_defaulted() -> None:
     assert result.exit_code != 0
     assert "Invalid value for '--counts'" in result.output
     assert "code-shape" in result.output
+
+
+@pytest.mark.parametrize("given", [["--generate-code", "1"], ["--generate-code"]])
+def test_the_removed_generate_code_flag_names_what_replaces_it(given) -> None:
+    result = CliRunner().invoke(cli, ["health", *given])
+
+    assert result.exit_code == 2
+    assert "repowise health --plan <id>" in " ".join(result.output.split())
+    assert "--generate-code" not in CliRunner().invoke(cli, ["health", "--help"]).output
 
 
 def test_production_scope_leaves_out_tooling_vendored_and_generated_files() -> None:

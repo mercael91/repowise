@@ -353,6 +353,15 @@ def test_a_list_of_unknown_names_falls_back_to_the_client_default(caplog):
     assert not resolve_enabled_tools(CATALOG, is_workspace=False, override="get_blast_radius")
 
 
+@pytest.mark.parametrize("client", [None, "claude_code", "codex"])
+def test_a_list_of_only_a_removed_tool_never_widens(client):
+    gone = ["generate_refactoring_code"]
+    assert resolve_enabled_tools(WIDE, is_workspace=False, override=gone, client=client) == set()
+    assert candidate_tools(gone, is_workspace=False) == set(gone)
+    assert listed_default_tools(_BLOCK_TOOLS, client=client, override=gone) == frozenset()
+    assert checked_override([*gone, "get_health"]) == [*gone, "get_health"]
+
+
 def test_the_right_names_of_a_list_stay_in_force():
     enabled = resolve_enabled_tools(CATALOG, is_workspace=False, override="get_answer standrad")
     assert enabled == {"get_answer"}

@@ -26,7 +26,6 @@ from repowise.core.agent_prompts import (
     render_plan,
     render_verify_lines,
 )
-from repowise.core.agent_prompts.refactoring import render_plan_spec
 
 _DIR = pathlib.Path(__file__).resolve().parents[2] / "fixtures/agent_prompts"
 
@@ -62,7 +61,6 @@ def _render_all() -> dict:
             c["name"]: per_flavor(lambda f, c=c: render_plan(c["detail"], f, c.get("repo_name")))
             for c in _PLANS
         },
-        "refactoring_plan_spec": {c["name"]: render_plan_spec(c["detail"]) for c in _PLANS},
         "refactoring_opportunity": {
             c["name"]: per_flavor(
                 lambda f, c=c: render_opportunity(c["detail"], f, c.get("repo_name"))
@@ -156,12 +154,6 @@ def test_first_look_report_matches_golden(case: dict, flavor: str) -> None:
 def test_refactoring_plan_matches_golden(case: dict, flavor: str) -> None:
     text = render_plan(case["detail"], flavor, case.get("repo_name"))
     assert text == _GOLDEN["refactoring_plan"][case["name"]][flavor]
-
-
-@pytest.mark.parametrize("case", _PLANS, ids=lambda c: c["name"])
-def test_refactoring_plan_spec_matches_golden(case: dict) -> None:
-    text = render_plan_spec(case["detail"])
-    assert text == _GOLDEN["refactoring_plan_spec"][case["name"]]
 
 
 @pytest.mark.parametrize("flavor", FLAVORS)

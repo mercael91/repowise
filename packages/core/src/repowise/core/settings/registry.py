@@ -54,7 +54,7 @@ __all__ = [
 #: here; a test fails when a file is missing from this list.
 #: config.yaml keys repowise once read and no longer does. Listed so an upgraded
 #: repository is told it can drop them rather than warned about a typo.
-RETIRED: frozenset[str] = frozenset({"tier2_tail_enabled"})
+RETIRED: frozenset[str] = frozenset({"refactoring.llm", "tier2_tail_enabled"})
 
 AREAS: tuple[str, ...] = (
     "account",

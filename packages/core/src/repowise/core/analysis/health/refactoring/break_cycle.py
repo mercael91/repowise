@@ -5,7 +5,7 @@ import: a set of files that mutually (transitively) depend on each other, so
 none can be understood, tested, or moved in isolation. The fix is to break
 the cycle by inverting or abstracting a minimal set of edges. This detector
 names that minimal set — it does *not* invent the abstraction (that is left
-to a human or an opt-in code-gen step); it answers the hard part
+to the reader or their agent); it answers the hard part
 deterministically: *which* edge to cut.
 
 The cycle is not a heuristic: it is a strongly-connected component the graph

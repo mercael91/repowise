@@ -594,9 +594,7 @@ def test_recorded_shapes_cover_the_tools_that_can_be_exercised() -> None:
     from repowise.server.mcp_server import _TOOL_MODULES
 
     shapes = json.loads(_SHAPES_FIXTURE.read_text(encoding="utf-8"))
-    # generate_refactoring_code needs a stored plan, which the recorded index
-    # had none of. Reported as not measured rather than assumed bounded.
-    assert set(shapes) == set(_TOOL_MODULES) - {"generate_refactoring_code"}
+    assert set(shapes) == set(_TOOL_MODULES)
 
 
 @pytest.mark.parametrize(

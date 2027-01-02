@@ -690,7 +690,7 @@ One ranked queue across refactoring, performance and code-shape work, the same o
 - A step with `relocated_by` names a symbol an earlier step moves, so locate it again.
 - `refactoring_summary` rolls up by type, effort, confidence and lifecycle.
 - `opportunity_id="refop..."` returns full steps, member plans, validation, `next_actions`, `found`, and `status` (`open`, `acknowledged`, `resolved`, `false_positive`). `only=["refactoring_evidence"]` + `cursor` pages evidence.
-- `refactoring_plans` (only when named in `only`): up to 25 a page. Row: `id` (for `plan_id` and `generate_refactoring_code`), `refactoring_type`, `file_path`, `target_symbol`, `line_start`, `line_end`, `effort_bucket`, `confidence`, `impact_delta`, `source_biomarker`, `opportunity_id`, `classification`, `relocated_by`, `relocates`. Empty: `refactoring_plans_status.reason` `no_applicable_findings`, `plan_analysis_indeterminate`, `no_eligible_targets` or `analysis_unavailable`.
+- `refactoring_plans` (only when named in `only`): up to 25 a page. Row: `id` (for `plan_id`), `refactoring_type`, `file_path`, `target_symbol`, `line_start`, `line_end`, `effort_bucket`, `confidence`, `impact_delta`, `source_biomarker`, `opportunity_id`, `classification`, `relocated_by`, `relocates`. Empty: `refactoring_plans_status.reason` `no_applicable_findings`, `plan_analysis_indeterminate`, `no_eligible_targets` or `analysis_unavailable`.
 - `plan_id=...` returns the full plan with `evidence`, `blast_radius`, validation, and `payoff` when resolved. A kind no longer suggested answers `retired: true`, `status: "retired"`, a `note` and an empty `plan`. See [REFACTORING.md](../layers/REFACTORING.md).
 
 ### Performance
@@ -809,10 +809,6 @@ With `entry_point`, the flow also has `effects`:
 | `total`, `functions_walked` | All effects found, and how many functions were read |
 | `stopped` | Counts of what was met and not followed: `beyond_max_depth`, `beyond_function_cap`, `guessed_links`, `test_example_or_excluded`, `statements_without_a_table`; and `packages_called`, the database and network packages the walked functions call |
 | `not_read` | What no count covers, and any input that is missing |
-
-### `generate_refactoring_code`
-
-`suggestion_id`, `plan`, generated code and unified diff. Or `generation: {available: false, reason: "disabled"}`, or `error: "no_provider"`.
 
 ### `set_finding_status`
 

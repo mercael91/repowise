@@ -38,7 +38,7 @@ from repowise.server.mcp_server import _checkout, _state
 # ---------------------------------------------------------------------------
 # Lazy attribute surface (PEP 562).
 #
-# This package used to import all 17 tool modules — and through them
+# This package used to import every tool module — and through them
 # core.analysis.health, core.generation.onboarding, FastMCP and the vector
 # store's dependency chain — at package import. That made importing any ONE tool cost
 # ~2.5s, roughly 9x the entire CLI, because a leaf import initialises the
@@ -54,7 +54,6 @@ from repowise.server.mcp_server import _checkout, _state
 #: ``tool name -> submodule``. The full set is what ``ensure_full_surface``
 #: imports; individually they are what a single-tool consumer pays for.
 _TOOL_MODULES: dict[str, str] = {
-    "generate_refactoring_code": "tool_refactoring",
     "set_finding_status": "tool_findings",
     "get_answer": "tool_answer",
     "get_architecture": "tool_architecture",
@@ -717,7 +716,6 @@ __all__ = [
     "create_mcp_server",
     "ensure_full_surface",
     "ensure_surface",
-    "generate_refactoring_code",
     "get_answer",
     "get_architecture",
     "get_blast_radius",

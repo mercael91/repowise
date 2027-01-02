@@ -120,7 +120,6 @@ instead and need no bump; the row says when they do not.
 | `_CACHE_VERSION` | `core/ingestion/dynamic_hints/scan_cache.py` | `dynamic_hint_scans.json` is discarded and files are rescanned | The scan record changes shape |
 | `_CACHE_VERSION` | `core/savings/pricing.py` | `pricing-snapshot.json` reads as absent and the next scan rewrites it | The snapshot payload changes shape |
 | `_VERSION` | `core/analysis/decisions/rationale_harvest.py` | Part of the `rationale_harvest.json` fingerprint, so the harvest reruns | The harvest output changes without its input files changing |
-| `_PROMPT_VERSION` | `core/analysis/health/refactoring/llm/enrich.py` | Cached refactoring drafts written under the old prompt are not served; the next request drafts again, with a model call | The prompt's wording changes |
 | `PROMPT_VERSION` | `core/changes/briefing.py` | Briefings kept under the old prompt are not served; the next request writes the window's prose again, with one model call | The prompt's wording or the material it is given changes |
 | `SHAPE_VERSION` | `core/changes/ranking.py` | Kept change shapes and window compares read as absent; the next briefing reads the window's largest changes again | The structure facts or their layout change |
 | `PROMPT_VERSION` | `core/changes/summary.py` | Change summaries kept under the old prompt are not served; the next background run writes the newest 50 changes' summaries again, with a model call each | The prompt's wording or the summary's fields change |

@@ -56,12 +56,6 @@ SETTINGS: tuple[Setting, ...] = (
         choices=("low", "medium", "high"),
     ),
     _s(
-        "refactoring.llm.enabled",
-        "bool",
-        False,
-        "Let a model write refactoring code when asked; indexing never calls it.",
-    ),
-    _s(
         "assertions.extra_names",
         "list",
         [],

@@ -7,12 +7,10 @@ web tab, CLI, and MCP share priority components and ordering. Centrality is
 leverage; a larger change surface raises cost and risk rather than benefit.
 
 No on-disk work happens here, so this works on hosted backends without a
-checkout — the same property the C4 endpoints rely on. The exceptions are the
-code-generation settings and code generation itself, which need the checkout.
+checkout — the same property the C4 endpoints rely on.
 
 Routes only adapt: reads and ranking are ``services/refactoring_health.py``,
-the settings ``services/refactoring_settings.py``, the shapes
-``schemas/refactoring.py``.
+the shapes ``schemas/refactoring.py``.
 """
 
 from __future__ import annotations
@@ -35,11 +33,8 @@ from repowise.core.analysis.health.refactoring_summary import RETIRED_NOTE, is_r
 from repowise.core.persistence import crud
 from repowise.core.persistence.crud.analysis.refactoring import ALLOWED_STATUSES, gated_plan_counts
 from repowise.server.deps import get_db_session, verify_api_key
-from repowise.server.routers._local_git import local_repo_path
 from repowise.server.routers._unverified import UnverifiedQuery
 from repowise.server.schemas import (
-    GenerateCodeRequest,
-    GenerateCodeResponse,
     RefactoringOpportunitiesResponse,
     RefactoringOpportunityDetailResponse,
     RefactoringOpportunityStatusResponse,
@@ -47,14 +42,11 @@ from repowise.server.schemas import (
     RefactoringPlanDetailResponse,
     RefactoringPlanStatusResponse,
     RefactoringRollupResponse,
-    RefactoringSettings,
-    RefactoringSettingsUpdate,
     RefactoringStatusUpdate,
     RefactoringTargetsResponse,
 )
 from repowise.server.schemas.agent_prompts import AgentPromptResponse
 from repowise.server.services.refactoring_health import PlanListQuery, RefactoringHealthService
-from repowise.server.services.refactoring_settings import refactoring_settings, save_llm_enabled
 
 _STEPS_PER_ROW = 3
 """Steps carried on a queue row; the detail call pages the rest."""
@@ -332,36 +324,6 @@ async def update_refactoring_opportunity_state(
     }
 
 
-# Code-gen settings: the refactoring.llm config block. Declared before the
-# dynamic /{suggestion_id} GET so the static `settings` path wins.
-
-
-@router.get("/{repo_id}/refactoring/settings", response_model=RefactoringSettings)
-async def get_refactoring_settings(
-    repo_id: str,
-    session: AsyncSession = Depends(get_db_session),
-) -> RefactoringSettings:
-    """Whether code generation is on for the repo, and the provider/model it uses."""
-    from repowise.core.repo_config import load_repo_config
-
-    repo_path = await local_repo_path(session, repo_id)
-    return RefactoringSettings(
-        **refactoring_settings(load_repo_config(repo_path), repo_id, repo_path)
-    )
-
-
-@router.put("/{repo_id}/refactoring/settings", response_model=RefactoringSettings)
-async def update_refactoring_settings(
-    repo_id: str,
-    body: RefactoringSettingsUpdate,
-    session: AsyncSession = Depends(get_db_session),
-) -> RefactoringSettings:
-    """Write ``refactoring.llm.enabled`` to the repo's ``.repowise/config.yaml``."""
-    repo_path = await local_repo_path(session, repo_id)
-    config = save_llm_enabled(repo_path, body.enabled)
-    return RefactoringSettings(**refactoring_settings(config, repo_id, repo_path))
-
-
 @router.get(
     "/{repo_id}/refactoring/{suggestion_id}",
     response_model=RefactoringPlanDetailResponse,
@@ -452,64 +414,3 @@ async def update_refactoring_plan_status(
         "status_reason": row.status_reason,
         "status_changed_at": row.status_changed_at.isoformat() if row.status_changed_at else None,
     }
-
-
-# ---------------------------------------------------------------------------
-# Opt-in LLM enrichment — plan -> generated code + diff
-# ---------------------------------------------------------------------------
-
-
-@router.post(
-    "/{repo_id}/refactoring/{suggestion_id}/generate-code",
-    response_model=GenerateCodeResponse,
-)
-async def generate_refactoring_code(
-    repo_id: str,
-    suggestion_id: str,
-    body: GenerateCodeRequest | None = None,
-    session: AsyncSession = Depends(get_db_session),
-) -> GenerateCodeResponse:
-    """Generate the refactored code + a unified diff for one plan, on demand.
-
-    Opt-in: returns 403 unless ``refactoring.llm.enabled`` is true in the repo's
-    ``.repowise/config.yaml``. The provider resolves exactly as chat's does.
-    Needs the working tree on disk (it reads the plan's real source spans), so
-    this is a local-``serve`` capability, not a hosted one — it returns 404 when
-    the repo has no accessible checkout.
-    """
-    from repowise.core.analysis.health.refactoring.llm import (
-        enrich_suggestion,
-        llm_enrichment_enabled,
-    )
-    from repowise.core.repo_config import load_repo_config
-    from repowise.server.provider_config import get_chat_provider_instance
-
-    repo_path = await local_repo_path(session, repo_id)
-    if not llm_enrichment_enabled(load_repo_config(repo_path)):
-        raise HTTPException(
-            status_code=403,
-            detail="refactoring code generation is disabled (set refactoring.llm.enabled)",
-        )
-
-    row = await crud.get_refactoring_suggestion(session, repo_id, suggestion_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail=f"refactoring plan not found: {suggestion_id}")
-    if is_retired(row.refactoring_type):
-        raise HTTPException(status_code=409, detail=RETIRED_NOTE)
-    recommendation = await _service(session, repo_id).plan_recommendation(row)
-    sug = recommendation.suggestion
-    detail = {**recommendation.detail_dict(), "id": row.public_id or row.id}
-
-    body = body or GenerateCodeRequest()
-    try:
-        provider = get_chat_provider_instance(
-            repo_path=repo_path,
-            repo_id=repo_id,
-            provider_override=body.provider,
-            model_override=body.model,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    result = await enrich_suggestion(sug, provider=provider, repo_path=repo_path, detail=detail)
-    return GenerateCodeResponse(**result.to_dict())

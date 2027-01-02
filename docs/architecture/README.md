@@ -26,7 +26,7 @@ curious; you don't need them to *use* repowise (start with
 | [forges.md](forges.md) | Git host support: the forges package, its invariants, and the recipes for adding a host or a CI system |
 | [agent-platform.md](agent-platform.md) | Agent identities, provider specs, integration targets and adapters, and the recipes for adding an agent integration or an agent CLI indexing backend |
 | [graph-algorithms.md](graph-algorithms.md) | The graph algorithms (PageRank, betweenness, Tarjan SCC, Leiden/Louvain community detection, shortest path) with the math and complexity |
-| [refactoring.md](refactoring.md) | Refactoring intelligence internals: detector registration, plan shape, ranking, REST routes, and code generation |
+| [refactoring.md](refactoring.md) | Refactoring intelligence internals: detector registration, plan shape, ranking, and REST routes |
 | [savings-accounting.md](savings-accounting.md) | The savings accounting contract: what counts as a measured reduction versus an inferred avoidance, and what a total may claim |
 | [chat.md](chat.md) | The Codebase Chat feature: schema, `ChatProvider` protocol, the tool catalog chat shares with the MCP server, SSE streaming, the agentic loop, and per-provider notes |
 | [structurizr-export.md](structurizr-export.md) | Exporting the architecture as Structurizr DSL: the two-file model, health and layer tags, and how to render it |

@@ -4,8 +4,8 @@ Use this page to find the dashboard view that answers your question.
 `repowise serve` starts the API on `http://localhost:7337` and the local web
 dashboard on `http://localhost:3000`. Both read the same `.repowise/wiki.db`
 the CLI and MCP server read. Nothing leaves your machine, and no view calls an
-LLM unless you click something that says it will (Chat, refactoring code
-generation, doc regeneration).
+LLM unless you click something that says it will (Chat, doc
+regeneration).
 
 ```bash
 repowise serve                       # API on :7337, dashboard on :3000
@@ -195,8 +195,7 @@ dependents, score trend and **bug history** (see
 A board of structured plans (Extract Class, Extract Method, Extract Helper,
 Move Method, Break Cycle, Split File, Performance Fix), each card with its
 evidence, impact, effort and blast radius. Filter by type with `?type=`.
-**copy-to-agent** gives a prompt for a coding agent, and **Generate code** is
-an opt-in LLM expansion into code plus a diff. Everything else is
+**copy-to-agent** gives a prompt for a coding agent. Everything here is
 deterministic.
 
 Reference: [Refactoring](../layers/REFACTORING.md).

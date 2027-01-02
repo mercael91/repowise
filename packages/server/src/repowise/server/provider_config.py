@@ -420,18 +420,6 @@ def get_active_provider(
     return selection.provider, selection.model
 
 
-def get_configured_active_provider(
-    repo_id: str | None = None,
-    repo_path: str | Path | None = None,
-) -> tuple[str | None, str | None]:
-    """Like :func:`get_active_provider`, but ``(None, None)`` when the resolved
-    provider still needs a key, so a caller can show setup instead of a 400."""
-    provider_id, model = get_active_provider(repo_id, repo_path)
-    if provider_id is None or not _provider_configured(provider_id, repo_path):
-        return None, None
-    return provider_id, model
-
-
 def set_active_provider(
     provider_id: str,
     model: str | None = None,

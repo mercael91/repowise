@@ -8,7 +8,6 @@ import pytest
 
 from repowise.core.agent_prompts import FLAVORS, render_opportunity, render_plan
 from repowise.core.agent_prompts.preamble import preamble
-from repowise.core.agent_prompts.refactoring import render_plan_spec
 from repowise.core.analysis.health.refactoring.recipe import build_recipe
 
 #: Agent tool names no prompt says (harnesses name their tools differently).
@@ -88,14 +87,6 @@ def test_a_plan_prompt_groups_its_steps_by_batch(flavor):
 def test_a_short_plan_keeps_one_step_list():
     text = render_plan(_detail(5))
     assert "## Steps, in order\n" in text and "Batch" not in text
-
-
-def test_a_spec_keeps_the_batches_but_runs_nothing():
-    text = render_plan_spec(_detail(6))
-    assert "**Batch 1 of 2: stages 1-3**" in text and "**Batch 2 of 2: stages 4-6**" in text
-    _stage_order(text, 6)
-    assert "Run: " not in text and "Tests: " not in text and "If any fails" not in text
-    _no_tool_names(text)
 
 
 def test_an_opportunity_keeps_the_batches_inside_its_step():

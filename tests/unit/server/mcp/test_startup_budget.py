@@ -1,6 +1,6 @@
 """Import-cost budget for ``repowise.server.mcp_server``.
 
-The package used to import all 17 tool modules — and through them
+The package used to import every tool module — and through them
 ``core.analysis.health``, ``core.generation.onboarding``, FastMCP and
 sqlalchemy — at package import. Because a leaf import initialises its parent
 package first, importing any ONE tool cost ~2.5s against ~288ms for the entire
@@ -83,7 +83,6 @@ _UNRELATED_TO_ANSWER = (
     "tool_dead_code",
     "tool_flows",
     "tool_health",
-    "tool_refactoring",
 )
 
 
@@ -253,7 +252,7 @@ def test_package_import_stays_near_bare_interpreter_startup():
 # Tool modules the default surface serves and the core profile does not: each
 # pulls in its own analysis stack (change health, refactoring, the health
 # pillars), which was most of a server's start-up time.
-_OUTSIDE_CORE = ("tool_change_risk", "tool_health", "tool_overview", "tool_refactoring")
+_OUTSIDE_CORE = ("tool_change_risk", "tool_health", "tool_overview")
 
 
 def test_a_core_boot_imports_only_the_core_tools():

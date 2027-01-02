@@ -51,7 +51,6 @@ from repowise.core.analysis.health.scoring import ADVISORY_DIMENSION, compute_kp
 from repowise.core.analysis.health.signals import HISTORY_MIN_COMMITS
 from repowise.core.persistence.crud.analysis.health import open_finding_count
 
-from .codegen import _generate_refactoring_code
 from .persist import (
     _cite_linked_issues,
     _load_agent_hidden_count,
@@ -114,6 +113,15 @@ class _HealthGroup(click.Group):
         return params
 
 
+def _refuse_generate_code(_ctx: click.Context, _param: click.Parameter, value: str | None) -> None:
+    """Point a script that still passes the removed flag at its replacement."""
+    if value is not None:
+        raise click.UsageError(
+            "--generate-code was removed; `repowise health --plan <id>` prints a plan "
+            "to hand to your coding agent."
+        )
+
+
 @click.group("health", cls=_HealthGroup, invoke_without_command=True)
 @click.argument("path", required=False, type=click.Path(exists=True))
 @click.option(
@@ -168,17 +176,6 @@ class _HealthGroup(click.Group):
         "Analyze the working tree in-process instead of reading the stored "
         "analysis, and write a whole-repo table run back to the index. Slow on a "
         "large repo; needed outside an indexed one."
-    ),
-)
-@click.option(
-    "--generate-code",
-    "generate_code",
-    default=None,
-    metavar="SELECTOR",
-    help=(
-        "Opt-in: generate refactored code + a diff for one suggestion via the "
-        "configured LLM. SELECTOR is a 1-based rank (e.g. 1) or a target-symbol "
-        "match. Reuses the repo's provider/model; requires an API key."
     ),
 )
 @click.option(
@@ -240,6 +237,15 @@ class _HealthGroup(click.Group):
     default=False,
     help="Show debug logs from the pipeline.",
 )
+@click.option(
+    "--generate-code",
+    is_flag=False,
+    flag_value="",
+    hidden=True,
+    expose_value=False,
+    is_eager=True,
+    callback=_refuse_generate_code,
+)
 @click.pass_context
 def health_command(
     ctx: click.Context,
@@ -250,7 +256,6 @@ def health_command(
     refactoring_targets: bool,
     plan_id: str | None,
     recompute: bool,
-    generate_code: str | None,
     module_filter: str | None,
     scope: str,
     counts: str,
@@ -278,7 +283,6 @@ def health_command(
         refactoring_targets=refactoring_targets,
         plan_id=plan_id,
         recompute=recompute,
-        generate_code=generate_code,
         scope=scope,
         counts=counts,
         trend_view=trend_view,
@@ -310,13 +314,7 @@ def health_command(
     excluded = excluded_types()
     findings = [f for f in scored if not _withheld(f, excluded)]
 
-    if generate_code is not None:
-        suggestions = _scoped_suggestions(report, opts)
-        # Attaches the same batched validation block the read surfaces emit;
-        # code generation remains explicitly requested and never auto-applies.
-        _load_recommendations(repo_path, suggestions, metrics_sorted, findings)
-        _generate_refactoring_code(repo_path, suggestions, generate_code, fmt=fmt)
-    elif refactoring_targets:
+    if refactoring_targets:
         # A performance plan is listed under Performance, as in the stored list.
         suggestions = [
             s
@@ -395,15 +393,9 @@ class _Options:
     refactoring_targets: bool
     plan_id: str | None
     recompute: bool
-    generate_code: str | None
     scope: str
     counts: str
     trend_view: bool
-
-    @property
-    def live(self) -> bool:
-        """The report is analysed in-process rather than read from the index."""
-        return self.recompute or self.generate_code is not None
 
     @property
     def controls_set(self) -> bool:
@@ -420,7 +412,6 @@ class _Options:
             "--refactoring-targets": self.refactoring_targets,
             "--plan": self.plan_id,
             "--recompute": self.recompute,
-            "--generate-code": self.generate_code,
             "--trend": self.trend_view,
             "--scope/--counts": self.controls_set,
         }
@@ -463,7 +454,7 @@ def _render_stored_view(repo_path: Path, status: Any, opts: _Options) -> bool:
                 reason="plan_not_found",
             )
         return True
-    if opts.refactoring_targets and not opts.recompute and opts.generate_code is None:
+    if opts.refactoring_targets and not opts.recompute:
         # The stored queue is the calibrated reading, as on MCP and the web UI.
         if opts.controls_set:
             status.print(
@@ -484,7 +475,7 @@ def _render_stored_view(repo_path: Path, status: Any, opts: _Options) -> bool:
 
 def _load_report(repo_path: Path, opts: _Options) -> tuple[Any, set[str], dict[str, str]]:
     """``(report, hotspot paths, language by path)``, recomputed or as stored."""
-    if opts.live:
+    if opts.recompute:
         # Written back only for a whole-repo table: json/md are read by scripts
         # and CI, and a file or module run is an inspection, not repo state.
         return _recompute_report(
@@ -596,7 +587,7 @@ def _render_json(
                 # across a version change may not mean the code changed.
                 "analyzer_version": (
                     HEALTH_ANALYZER_VERSION
-                    if opts.live
+                    if opts.recompute
                     else _load_stored_analyzer_version(repo_path)
                 ),
                 "scope": parse_scope(opts.scope),

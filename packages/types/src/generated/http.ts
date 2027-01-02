@@ -2917,29 +2917,6 @@ export interface FixVerify {
   command_widened?: boolean;
 }
 
-/** Optional per-call provider/model overrides, as chat accepts. */
-export interface GenerateCodeRequest {
-  provider?: string | null;
-  model?: string | null;
-}
-
-/** Generated refactored code + diff for one plan, with the self-check. */
-export interface GenerateCodeResponse {
-  suggestion_id?: string | null;
-  refactoring_type: string;
-  file_path: string;
-  target_symbol: string;
-  content: string;
-  diff: string;
-  provider: string;
-  model: string;
-  cached: boolean;
-  input_tokens: number;
-  output_tokens: number;
-  validation?: Record<string, unknown>;
-  spans?: Record<string, unknown>[];
-}
-
 /**
  * Body for the generate + estimate endpoints.
  *
@@ -5016,23 +4993,6 @@ export interface RefactoringPlanStatusResponse {
 export interface RefactoringRollupResponse {
   summary?: Record<string, unknown>;
   directive?: Record<string, unknown>;
-}
-
-/**
- * The code-generation switch plus the model it will use.
- *
- * ``provider`` / ``model`` are read-only: they come from the same resolver
- * chat uses, so the user configures a model once. Never carries a key.
- */
-export interface RefactoringSettings {
-  enabled?: boolean;
-  provider?: string | null;
-  model?: string | null;
-}
-
-/** The one writable field, ``refactoring.llm.enabled``. */
-export interface RefactoringSettingsUpdate {
-  enabled: boolean;
 }
 
 /** Same shape and vocabulary as health finding triage — one triage system. */

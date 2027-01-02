@@ -61,8 +61,8 @@ security pattern scan are pure local computation over tree-sitter and git data.
 all**. The health pass in particular is deterministic Python: no model, no
 network.
 
-**LLM layers.** Wiki/documentation generation, chat, decision extraction, and
-the opt-in refactoring code-gen call a model. These are the only paths that can
+**LLM layers.** Wiki/documentation generation, chat, and decision
+extraction call a model. These are the only paths that can
 send code-derived content off the machine.
 
 **BYOK.** You bring your own key: Anthropic, OpenAI, Azure OpenAI in your own
@@ -215,7 +215,7 @@ own product and adds the layer above.
 | Do you support SSO and SCIM? | SAML / OIDC SSO (Okta, Entra ID, Auth0, Google Workspace, generic SAML 2.0), SCIM provisioning, RBAC and multi-tenant segregation are scoped and set up for your deployment under the commercial license. See [COMMERCIAL.md §4](COMMERCIAL.md#4-commercial-capabilities-at-a-glance). |
 | Is there an audit log? | On the hosted platform, insert-only, covering the security surface, with user, IP, and timestamp, JSON/CSV export, and an opt-in signed-webhook stream. |
 | Do you store secrets you find? | Only a fingerprint and a redacted preview. Never the secret value. |
-| What does the MCP server expose to an AI agent? | Read-only query tools by default. Two opt-in tools go further: `set_finding_status` writes a status on a refactoring plan in the local index, and `generate_refactoring_code` calls your configured model. |
+| What does the MCP server expose to an AI agent? | Read-only query tools by default. One opt-in tool writes: `set_finding_status` sets a status on a refactoring plan in the local index. |
 | How is a shared server authenticated? | REST, MCP over HTTP and webhooks resolve every caller to a principal. Tokens are stored as SHA-256 hashes, can expire, and can be limited to repositories and tools. A server reachable from the network refuses requests until a key is set. See [API_REFERENCE.md §2](../reference/API_REFERENCE.md#2-authentication). |
 | Can we connect our own identity provider or directory? | Authentication, authorisation, team directory, change metadata and event delivery are named plugin seams. An installed plugin fills them without changes to the open-source code, and `repowise plugins` shows which implementation each seam uses. Managed SSO and SCIM are part of the commercial layer. |
 | Does AI attribution monitor developers? | No. By default only public markers already in git history are read. Edit capture is opt-in per agent and stores line hashes, never prompts, code or identities. `attribution.enabled: false` stores and shows nothing about AI. Reports count owners and reviewers and never rank or name them. See [ATTRIBUTION.md](../layers/ATTRIBUTION.md). |

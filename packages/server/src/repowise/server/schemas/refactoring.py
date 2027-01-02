@@ -114,7 +114,7 @@ class RefactoringOpportunityDetailResponse(PreviewLabelled, BaseModel):
     current_id: str | None = None
 
 
-# Plan-level shapes: the plan lists, one plan, triage bodies and code generation.
+# Plan-level shapes: the plan lists, one plan, and triage bodies.
 
 
 class RefactoringPlanResponse(PreviewLabelled, BaseModel):
@@ -243,24 +243,6 @@ class RefactoringTargetsResponse(BaseModel):
     gated: dict[str, dict[str, Any]] = {}
 
 
-class RefactoringSettings(BaseModel):
-    """The code-generation switch plus the model it will use.
-
-    ``provider`` / ``model`` are read-only: they come from the same resolver
-    chat uses, so the user configures a model once. Never carries a key.
-    """
-
-    enabled: bool = False
-    provider: str | None = None
-    model: str | None = None
-
-
-class RefactoringSettingsUpdate(BaseModel):
-    """The one writable field, ``refactoring.llm.enabled``."""
-
-    enabled: bool
-
-
 class RefactoringOpportunityStatusUpdate(BaseModel):
     """The finding-triage vocabulary, applied to a whole opportunity."""
 
@@ -271,28 +253,3 @@ class RefactoringStatusUpdate(BaseModel):
     """Same shape and vocabulary as health finding triage — one triage system."""
 
     status: str = Field(..., description="open | acknowledged | resolved | false_positive")
-
-
-class GenerateCodeRequest(BaseModel):
-    """Optional per-call provider/model overrides, as chat accepts."""
-
-    provider: str | None = None
-    model: str | None = None
-
-
-class GenerateCodeResponse(BaseModel):
-    """Generated refactored code + diff for one plan, with the self-check."""
-
-    suggestion_id: str | None = None
-    refactoring_type: str
-    file_path: str
-    target_symbol: str
-    content: str
-    diff: str
-    provider: str
-    model: str
-    cached: bool
-    input_tokens: int
-    output_tokens: int
-    validation: dict[str, Any] = Field(default_factory=dict)
-    spans: list[dict[str, Any]] = Field(default_factory=list)

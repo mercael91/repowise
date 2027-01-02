@@ -106,8 +106,8 @@ async def test_write_goes_through_the_shared_writer(ctx):
 
 async def test_display_id_fallback(ctx):
     """A deep link may carry the display id (\"<alias> <file>:<symbol>\")
-    rather than a storage or content id; the tool falls back like
-    generate_refactoring_code does."""
+    rather than a storage or content id; the tool matches it
+    against the rendered plan ids."""
     with patch(
         "repowise.server.mcp_server.tool_findings.get_refactoring_suggestion",
         new=AsyncMock(return_value=None),

@@ -29,8 +29,8 @@ def test_lean_profile_full_registry():
     assert workspace == LEAN_TOOLS | {"list_repos"}
 
 
-def test_conformance_and_refactoring_are_opt_in():
-    """generate_refactoring_code and get_conformance are off the default surface.
+def test_conformance_and_status_writes_are_opt_in():
+    """set_finding_status and get_conformance are off the default surface.
 
     Both must be named explicitly to appear; get_conformance stays workspace-gated
     even when opted in.
@@ -44,20 +44,20 @@ def test_conformance_and_refactoring_are_opt_in():
     single = resolve_enabled_tools(entries, is_workspace=False)
     workspace = resolve_enabled_tools(entries, is_workspace=True)
     for surface in (single, workspace):
-        assert "generate_refactoring_code" not in surface
+        assert "set_finding_status" not in surface
         assert "get_conformance" not in surface
 
     opted_ws = resolve_enabled_tools(
-        entries, is_workspace=True, override="+generate_refactoring_code,+get_conformance"
+        entries, is_workspace=True, override="+set_finding_status,+get_conformance"
     )
-    assert {"generate_refactoring_code", "get_conformance"} <= opted_ws
+    assert {"set_finding_status", "get_conformance"} <= opted_ws
 
-    # In single-repo mode refactoring can be opted in, but conformance can't:
+    # In single-repo mode set_finding_status can be opted in, but conformance can't:
     # it needs the workspace graph, so an explicit mention is ignored there.
     opted_single = resolve_enabled_tools(
-        entries, is_workspace=False, override="+generate_refactoring_code,+get_conformance"
+        entries, is_workspace=False, override="+set_finding_status,+get_conformance"
     )
-    assert "generate_refactoring_code" in opted_single
+    assert "set_finding_status" in opted_single
     assert "get_conformance" not in opted_single
 
 
@@ -95,7 +95,7 @@ def test_real_registry_specialist_eligibility_is_mode_specific():
     assert {
         "get_dependency_path",
         "get_execution_flows",
-        "generate_refactoring_code",
+        "set_finding_status",
     } <= single_all
     assert {
         "get_architecture",

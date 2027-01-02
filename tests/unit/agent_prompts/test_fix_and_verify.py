@@ -66,10 +66,6 @@ def test_the_plan_verify_block_adds_the_timing_after_the_tests() -> None:
     plain = _verify_lines({k: v for k, v in _CHECK.items() if k != "measure"})
 
     assert lines == [*plain, "", *measure_lines(_BENCH)]
-    # A reader that cannot run anything gets no commands, timing included.
-    assert _verify_lines(_CHECK, runnable=False) == _verify_lines(
-        {k: v for k, v in _CHECK.items() if k != "measure"}, runnable=False
-    )
 
 
 def test_a_plan_without_tests_still_gets_its_timing() -> None:

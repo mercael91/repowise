@@ -1106,8 +1106,8 @@ cognitive); `test_<biomarker>.py` with `test_biomarkers.py`, `test_structural_bi
 
 ## 20. Where the layer deliberately stops
 
-- **No LLM in scoring or suggestions**: `suggestions.py` is templates; code generation
-  only behind `--generate-code` and the opt-in `generate_refactoring_code` tool.
+- **No LLM in scoring or suggestions**: `suggestions.py` is templates, and a
+  refactoring plan is handed to your own agent.
 - **No symbol-level score**: files are the refactor unit; symbol CCN feeds it via
   `all_functions`.
 - **No `complexity_estimate` backfill** until a re-index.

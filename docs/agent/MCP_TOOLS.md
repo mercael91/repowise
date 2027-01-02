@@ -2,9 +2,9 @@
 
 repowise serves your repo's dependency graph, git history and decisions to AI coding assistants (Claude Code, Codex, Cursor, Cline, Windsurf and any other [Model Context Protocol](https://modelcontextprotocol.io) client) as MCP tools. They answer from the index: dependency graph, git history, generated docs, decision records, health and dead-code analysis. No tool edits your code.
 
-Two opt-in tools go further: `set_finding_status` records a triage verdict in the index, and `generate_refactoring_code` calls your LLM to draft a diff.
+One opt-in tool writes: `set_finding_status` records a triage verdict in the index.
 
-18 tools are registered in total. A single-repo server advertises 10 by default: exactly the canonical tools. Workspace mode adds the `list_repos` discovery utility, for 11. 7 specialist tools are opt-in where eligible. That default is what Claude Code is listed. Other clients, which load every schema up front, are listed the five core tools unless `mcp.tools` says otherwise ([Configuring the tool surface](#configuring-the-tool-surface)).
+17 tools are registered in total. A single-repo server advertises 10 by default: exactly the canonical tools. Workspace mode adds the `list_repos` discovery utility, for 11. 6 specialist tools are opt-in where eligible. That default is what Claude Code is listed. Other clients, which load every schema up front, are listed the five core tools unless `mcp.tools` says otherwise ([Configuring the tool surface](#configuring-the-tool-surface)).
 
 Ten is a deliberate ceiling: a small set of tools is easier for an agent to choose from.
 
@@ -16,8 +16,8 @@ This page says which tool to call and with what arguments. Response fields, the 
 **Workspace discovery utility (default in workspace mode, 1)**
 [list_repos](#list_repos)
 
-**Opt-in specialists (7, workspace eligibility still applies)**
-[get_dependency_path](#get_dependency_path) &middot; [get_execution_flows](#get_execution_flows) &middot; [generate_refactoring_code](#generate_refactoring_code) &middot; [set_finding_status](#set_finding_status) &middot; [get_blast_radius](#get_blast_radius) &middot; [get_architecture](#get_architecture) &middot; [get_conformance](#get_conformance)
+**Opt-in specialists (6, workspace eligibility still applies)**
+[get_dependency_path](#get_dependency_path) &middot; [get_execution_flows](#get_execution_flows) &middot; [set_finding_status](#set_finding_status) &middot; [get_blast_radius](#get_blast_radius) &middot; [get_architecture](#get_architecture) &middot; [get_conformance](#get_conformance)
 
 ---
 
@@ -41,7 +41,7 @@ repowise mcp --transport sse --port 7338  # legacy SSE transport
 |------|---------|------|
 | `get_answer`, `get_context`, `get_symbol`, `search_codebase`, `get_risk`, `get_change_risk`, `get_why`, `get_overview`, `get_health`, `get_dead_code` | on | single-repo and workspace |
 | `list_repos` | on | workspace only |
-| `get_dependency_path`, `get_execution_flows`, `generate_refactoring_code`, `set_finding_status` | opt-in | single-repo and workspace |
+| `get_dependency_path`, `get_execution_flows`, `set_finding_status` | opt-in | single-repo and workspace |
 | `get_blast_radius`, `get_architecture`, `get_conformance` | opt-in | workspace only |
 
 - **Default (single-repo):** 10 tools, exactly the canonical intelligence set.
@@ -163,7 +163,6 @@ A parameter or `include` value marked "Accepted, not advertised" below is left o
 | Which repos does this server serve? | `list_repos` (workspace) |
 | How are these two files connected? | `get_dependency_path` (opt-in) |
 | What runs when this entry point is called? | `get_execution_flows` (opt-in) |
-| Turn this refactoring plan into a diff | `generate_refactoring_code` (opt-in) |
 | Record that a refactoring plan is a false positive | `set_finding_status` (opt-in) |
 | Which services in other repos depend on this one? | `get_blast_radius` (workspace, opt-in) |
 | How coupled is the whole system? | `get_architecture` (workspace, opt-in) |
@@ -503,23 +502,6 @@ Naming an `entry_point` adds `effects`: what running it does outside the process
 
 ---
 
-## `generate_refactoring_code`
-
-Opt-in. Turns one plan from `get_health(include=["refactoring"])` into code and a unified diff, grounded on the plan and its source spans. Extract Class results include an LCOM4 before-and-after check. It calls the repo's LLM and caches by content hash, so an unchanged plan never regenerates. Adding it to the surface is the opt-in step. Generation also needs `refactoring.llm.enabled: true` in `.repowise/config.yaml` (off by default).
-
-| Parameter | Type | Default | Meaning |
-|-----------|------|---------|---------|
-| `suggestion_id` | string | required | A plan `id` from `get_health` |
-| `repo` | string | default repo | `"all"` not supported |
-
-**Returns** the plan, code and diff, or `generation.available: false` with `reason: "disabled"`, or `error: "no_provider"` ([fields](../reference/MCP_RESPONSE_FIELDS.md#generate_refactoring_code)).
-
-```
-generate_refactoring_code(suggestion_id="a1b2c3d4")
-```
-
----
-
 ## `set_finding_status`
 
 Opt-in. Records a durable verdict on one refactoring plan, surviving later analysis runs. Returns the new status and its timestamp.
@@ -600,7 +582,7 @@ A stdio server is launched per client, so its default is the repo it was started
 | `get_dead_code` | Yes: aggregated findings |
 | `get_why` | Only with a `query`, not the dashboard or an `id` |
 | `get_answer`, `get_context`, `get_symbol`, `get_risk`, `get_change_risk`, `get_health` | No |
-| `get_dependency_path`, `get_execution_flows`, `generate_refactoring_code`, `set_finding_status` | No |
+| `get_dependency_path`, `get_execution_flows`, `set_finding_status` | No |
 | `get_conformance` | No `"all"`; omitting `repo` covers the workspace |
 | `get_blast_radius`, `get_architecture`, `list_repos` | No `repo` parameter; always the whole workspace |
 

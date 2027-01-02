@@ -10,8 +10,8 @@ repowise health --refactoring-targets
 ```
 
 Plans are built during `repowise init` and `repowise update`, with no LLM key
-and no network. Turning a plan into code is a separate step that you ask for,
-and it does use an LLM ([Code generation](#code-generation)).
+and no network. Repowise never writes the code: hand a plan to your own coding
+agent ([Recipes](#recipes)).
 
 <div align="center">
 <img src="../../.github/assets/health-loop.svg" alt="repowise code-health loop: markers fan into three signals, the graph and git history locate risk, and refactoring intelligence emits concrete plans an agent executes" width="100%" />
@@ -23,7 +23,6 @@ and it does use an LLM ([Code generation](#code-generation)).
 repowise health --refactoring-targets                  # the stored queue, in serving order
 repowise health --refactoring-targets --format json
 repowise health --refactoring-targets --recompute      # analyze the working tree instead of the index
-repowise health --refactoring-targets --generate-code 1   # code + diff for the top plan (LLM)
 repowise health --plan refac...                        # one plan as the prompt an agent applies
 ```
 
@@ -65,37 +64,9 @@ package or project that owns them. Per-language rules:
 Any plan can be read as a recipe: what must hold before the edit (tests that
 pass, a characterization test to add, a decision to read), the edits in order,
 the checks and expected improvement after, and what the edit must not do. The
-dashboard's copy-prompt, `repowise health --plan`, plan detail with
-`include=recipe` and code generation all read that same recipe, so an agent
+dashboard's copy-prompt, `repowise health --plan` and plan detail with
+`include=recipe` all read that same recipe, so an agent
 sees one set of steps wherever it starts.
-
-### Code generation
-
-Code generation is off by default, only runs when you ask for it, and never
-runs during indexing. Turn it on with the code-generation switch on the repo
-Settings page or in an open plan, or with `refactoring.llm.enabled: true`. The
-switch names the provider and model it will use. The CLI flag is itself an
-explicit request and does not read that setting.
-
-You can ask from three places:
-
-- CLI: `repowise health --refactoring-targets --generate-code <rank-or-symbol>`.
-- Dashboard: the **Generate code** action on a plan, when the server runs on your
-  machine with the checkout on disk.
-- MCP: `generate_refactoring_code(suggestion_id=...)`. This tool is off the default
-  MCP surface. Add it with `mcp.tools: ["+generate_refactoring_code"]`.
-
-Generation sends the plan, the real source spans and graph context to your
-configured provider and returns refactored code with a unified diff. Where a
-check is cheap it runs one (LCOM4 before and after for Extract Class, size and
-no duplicated symbol for Split File, lower complexity for Extract Method).
-Results are cached, so an unchanged plan is not paid for twice. Nothing is
-applied to your files.
-
-The CLI uses the provider configured for page generation, and the web and MCP
-use the chat model. With generation disabled, the MCP tool returns the plan
-with `generation.available: false` and the REST endpoint returns `403`. With no
-key, MCP returns `error: "no_provider"`.
 
 ## Reading the results
 
@@ -199,8 +170,6 @@ refactoring:
   detectors:
     disabled: []             # e.g. [move_method, split_file]
   min_confidence: medium     # low | medium | high; unset keeps every plan
-  llm:
-    enabled: false           # code generation; set true to enable
 ```
 
 Detector names are the snake-case plan types: `extract_class`, `extract_method`,
@@ -212,8 +181,7 @@ Most plans answer a health finding, so per-path marker rules in
 
 ## Accuracy and limits
 
-- Plans are suggestions for review. Nothing is applied automatically, and
-  generated code comes back as a diff.
+- Plans are suggestions for review. Nothing is applied automatically.
 - **Extract Method** offers lines only when it can show the extraction keeps
   behavior, so it suggests less than you might. When it declines a function, the
   finding says why. A very complex Python, TypeScript or JavaScript function can
@@ -233,28 +201,24 @@ Most plans answer a health finding, so per-path marker rules in
   names, and the plan says so.
 - Plan quality follows graph quality. Where calls are not resolved for a
   language, Move Method and Split File have less to work with.
-- Generated code depends on the model you configure. The self-checks catch some
-  structural mistakes, not behavior changes. Review and test the diff.
 - Refactoring plans have no published accuracy benchmark.
 
 ## Where it shows up
 
 - **CLI**: `repowise health --refactoring-targets` and `repowise health --plan`.
 - **MCP**: `get_health` (Fix first, `refactoring_opportunities`, `plan_id`,
-  `opportunity_id`) and the opt-in `generate_refactoring_code`.
+  `opportunity_id`).
 - **Dashboard**: the **Refactoring** page and each plan's drawer.
 
 ## Reference
 
-- MCP: [`get_health`](../agent/MCP_TOOLS.md#get_health),
-  [`generate_refactoring_code`](../agent/MCP_TOOLS.md#generate_refactoring_code).
+- MCP: [`get_health`](../agent/MCP_TOOLS.md#get_health).
 - CLI flags on `repowise health`:
 
 | Flag | Effect |
 |------|--------|
 | `--refactoring-targets` | Print the stored refactoring queue in the order MCP and the dashboard serve it. |
 | `--recompute` | Analyze the working tree in-process instead of reading the index. Slow on large repos. |
-| `--generate-code SELECTOR` | Generate code and a diff for one plan. `SELECTOR` is a 1-based rank or a symbol name. Needs an API key. |
 | `--plan ID` | Print one stored plan as the prompt an agent applies. With `--format json`, its recipe. |
 | `--format json` | Machine-readable output. |
 

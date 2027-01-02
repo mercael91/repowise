@@ -97,4 +97,3 @@ def test_every_registered_tool_has_a_valid_tier_and_specialist_trust_kinds():
         "get_conformance",
     ):
         assert trust[name] == "structural"
-    assert trust["generate_refactoring_code"] == "generated"

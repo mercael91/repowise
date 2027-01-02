@@ -528,16 +528,8 @@ _CONTRACTS: dict[str, ResponseBudgetContract] = {
         expansion_argument=None,
         protected=("workspace", "workspace_root", "default_repo"),
     ),
-    # No shed order: the enabled path returns generated code whose shape we
-    # have not measured, and ranking blocks we have not seen would be a guess.
-    # It rides the final size guard until someone measures it.
-    "generate_refactoring_code": ResponseBudgetContract(
-        "blocks",
-        expansion_argument=None,
-        protected=("suggestion_id", "resolved", "error"),
-    ),
-    # Same shape as generate_refactoring_code: a small fixed write response
-    # whose fields are all load-bearing. No shed order — nothing to rank.
+    # A small fixed write response whose fields are all load-bearing. No shed
+    # order: nothing to rank.
     "set_finding_status": ResponseBudgetContract(
         "blocks",
         expansion_argument=None,

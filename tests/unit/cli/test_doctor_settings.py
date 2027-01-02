@@ -117,6 +117,16 @@ def test_a_retired_key_is_information_and_repair_removes_it(repo, monkeypatch) -
     assert config == {"commit_limit": 300}
 
 
+def test_repair_removes_a_retired_block_and_keeps_its_neighbours(repo, monkeypatch) -> None:
+    _write(repo, "refactoring:\n  min_confidence: high\n  llm: {enabled: true}\n")
+    ctx, rows = _rows(repo)
+    assert rows["setting-refactoring-llm"].level == "ok"
+    monkeypatch.setattr(_repair.console, "print", lambda *a, **_k: None)
+    _repair.run_repair(ctx)
+    config = yaml.safe_load((repo / ".repowise" / "config.yaml").read_text(encoding="utf-8"))
+    assert config == {"refactoring": {"min_confidence": "high"}}
+
+
 def test_a_block_written_as_one_value_warns(repo) -> None:
     _write(repo, "events: true\n")
     _ctx, rows = _rows(repo)
@@ -242,6 +252,17 @@ def test_a_wrong_name_beside_a_right_one_keeps_the_right_one(repo) -> None:
     assert (row.level, row.fix) == ("fail", "repowise config set mcp.tools core")
     assert "unknown tool +get_helth. Did you mean get_health?" in row.detail
     # The server lists the core profile from it, so --repair must not drop it.
+    assert ctx.invalid_settings == []
+
+
+@pytest.mark.parametrize("kept", ["", "get_health, "])
+def test_a_tool_list_that_names_a_removed_tool_is_information(repo, kept) -> None:
+    _write(repo, f"mcp:\n  tools: [{kept}generate_refactoring_code]\n")
+    ctx, rows = _rows(repo)
+    assert "setting-mcp-tools" not in rows
+    row = rows["setting-mcp-tools-retired"]
+    assert row.level == "ok"
+    assert "names generate_refactoring_code, which no longer exists" in row.detail
     assert ctx.invalid_settings == []
 
 

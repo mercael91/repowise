@@ -88,9 +88,8 @@ async def set_finding_status(
         repository = await _get_repo(session)
         row = await get_refactoring_suggestion(session, repository.id, suggestion_id)
         if row is None:
-            # Same fallback as generate_refactoring_code: a deep link may carry
-            # the display id ("<alias> <file>:<symbol>") rather than a storage
-            # or content id — match it against the rendered plan ids.
+            # A deep link may carry the display id ("<alias> <file>:<symbol>") rather
+            # than a storage or content id: match it against the rendered plan ids.
             from repowise.server.mcp_server.tool_health import _refactoring_plan_id
 
             candidates = await get_refactoring_suggestions(session, repository.id)

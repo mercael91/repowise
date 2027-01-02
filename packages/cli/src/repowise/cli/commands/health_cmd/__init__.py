@@ -8,7 +8,6 @@ Split out of a single ~1160-line module into cohesive parts (mirroring
   badge, defect-accuracy)
 * :mod:`.refactoring_targets` — impact/effort ranking + the per-type plan
   renderers (Extract Class/Helper/Method, Move Method, Break Cycle, Split File)
-* :mod:`.codegen` — opt-in LLM code generation for one suggestion
 * :mod:`.trends` — health-snapshot history rendering
 * :mod:`.persist` — write health + coverage to the repo's wiki.db
 

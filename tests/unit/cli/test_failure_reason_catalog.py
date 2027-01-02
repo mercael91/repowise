@@ -38,7 +38,6 @@ _RAW_FAILURES: dict[str, int] = {
     "commands/events_cmd.py": 1,
     "commands/export_cmd.py": 1,
     "commands/grammars_cmd.py": 1,
-    "commands/health_cmd/codegen.py": 5,
     "commands/health_cmd/live_score.py": 1,
     "commands/hook_cmd.py": 2,
     "commands/hosted_cmd.py": 3,

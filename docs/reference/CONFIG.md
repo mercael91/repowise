@@ -340,8 +340,8 @@ workspace mode. `repowise mcp --tools` / `--all` override it for one launch.
 | `core` | `get_answer`, `get_context`, `get_symbol`, `search_codebase`, `get_why`. |
 | `lean` | `get_answer`, `get_context`, `get_symbol`, `search_codebase`, `get_risk`, `get_why` (plus `list_repos` in workspace mode), small enough for Claude Code to keep every schema loaded. |
 
-The seven opt-in tools are `get_dependency_path`, `get_execution_flows`,
-`generate_refactoring_code`, `set_finding_status` and the workspace-only
+The six opt-in tools are `get_dependency_path`, `get_execution_flows`,
+`set_finding_status` and the workspace-only
 `get_blast_radius`, `get_conformance` and `get_architecture` (ignored in
 single-repo mode). See [MCP_TOOLS.md](../agent/MCP_TOOLS.md#configuring-the-tool-surface).
 
@@ -950,12 +950,9 @@ Cycle / Split File plans behind `repowise health --refactoring-targets`,
 |-----|---------|--------|--------------|
 | `detectors.disabled` | `[]` |  | Refactoring detectors to silence, such as extract_class or split_file. |
 | `min_confidence` | unset | `low`, `medium`, `high` | Least confidence a refactoring plan needs to show. |
-| `llm.enabled` | `false` |  | Let a model write refactoring code when asked; indexing never calls it. |
 | `enabled` | `true` |  | Work out refactoring plans in the health pass. |
 <!-- END GENERATED settings:refactoring -->
 
-- Code generation uses chat's provider and model, and is the only part that
-  calls a provider.
 - Plans below `min_confidence` are never stored. Changes apply on the next
   `init` or `update`, and a `min_confidence` query parameter can only narrow
   further.

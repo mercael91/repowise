@@ -132,7 +132,6 @@ async def test_a_session_turn_never_offers_a_non_read_only_tool():
         with patch(_PROVIDER, return_value=provider):
             await client.post(f"/api/chat/sessions/{session['id']}/messages", json={"message": "hi"})
 
-    assert "generate_refactoring_code" not in provider.calls[0]["system_prompt"]
     assert "set_finding_status" not in provider.calls[0]["system_prompt"]
 
 

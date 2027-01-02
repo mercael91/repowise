@@ -13,7 +13,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import inspect, select, update
 
-from repowise.core.analysis.health.refactoring import llm, recommendations
+from repowise.core.analysis.health.refactoring import recommendations
 from repowise.core.persistence import crud
 from repowise.core.persistence.crud.analysis.refactoring import _refactoring_row_kwargs
 from repowise.core.persistence.models import RefactoringSuggestion
@@ -190,41 +190,6 @@ async def test_one_plan_reads_its_stored_rank(
         assert detail.pop("governed_by") == []
         assert all(risk["kind"] != "decision" for risk in detail.pop("risks"))
         assert detail == plan
-
-    # Code generation reads its plan the same way.
-    seen: list[dict] = []
-
-    class _Generated:
-        def __init__(self, suggestion) -> None:
-            self.suggestion = suggestion
-
-        def to_dict(self) -> dict:
-            return {
-                "refactoring_type": self.suggestion.refactoring_type,
-                "file_path": self.suggestion.file_path,
-                "target_symbol": self.suggestion.target_symbol,
-                "content": "",
-                "diff": "",
-                "provider": "stub",
-                "model": "stub",
-                "cached": False,
-                "input_tokens": 0,
-                "output_tokens": 0,
-                "validation": self.suggestion.validation,
-            }
-
-    async def enrich(suggestion, **_kwargs):
-        seen.append(suggestion.validation)
-        return _Generated(suggestion)
-
-    monkeypatch.setattr(llm, "llm_enrichment_enabled", lambda _config: True)
-    monkeypatch.setattr(
-        "repowise.server.provider_config.get_chat_provider_instance", lambda **_k: object()
-    )
-    monkeypatch.setattr(llm, "enrich_suggestion", enrich)
-    response = await client.post(f"/api/repos/{repo_id}/refactoring/{listed[0]['id']}/generate-code")
-    assert response.status_code == 200, response.text
-    assert seen == [listed[0]["validation"]]
 
 
 async def test_resolving_a_ranked_plan_drops_it_and_keeps_the_rest_in_order(

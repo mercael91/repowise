@@ -121,6 +121,20 @@ def _tools_row(raw: Any, problem: str, setting: Setting) -> DoctorCheck | None:
     return _row(setting.key, False, detail, fix=fix)
 
 
+def _retired_tools_row(config: Mapping[str, Any]) -> DoctorCheck | None:
+    """Say that a saved ``mcp.tools`` names a tool a release took away; nothing is broken."""
+    from repowise.core.registry.tool_selection import retired_tokens
+    from repowise.core.settings.resolve import MISSING, lookup
+
+    raw = lookup(config, "mcp.tools")
+    gone = [] if raw is MISSING else retired_tokens(raw)
+    if not gone:
+        return None
+    names = ", ".join(gone)
+    detail = f"mcp.tools in {_FILE} names {names}, which no longer exists; safe to remove"
+    return _row("mcp.tools.retired", True, detail)
+
+
 def _env_row(setting: Setting, name: str, raw: str, problem: str) -> DoctorCheck:
     detail = (
         f"{name}={_shown(raw)} in the environment is not valid: {_reason(setting, problem)}. "
@@ -319,6 +333,8 @@ def settings_rows(ctx: CheckContext) -> list[DoctorCheck]:
         rows, ctx.invalid_settings = _value_rows(settings, config, environ)
         rows += _env_only_rows(environ)
         rows += _unknown_rows(config, settings)
+        if (row := _retired_tools_row(config)) is not None:
+            rows.append(row)
         ctx.retired_settings = sorted(k for k in RETIRED if lookup(config, k) is not MISSING)
     except Exception as exc:
         return [

@@ -170,7 +170,7 @@ def mcp_command(
 
     Exposes a curated set of tools for querying the repowise wiki via the MCP
     protocol: ten by default in single-repo mode, plus one more by default
-    in workspace mode. Seven more are opt-in via ``--tools`` or the
+    in workspace mode. Six more are opt-in via ``--tools`` or the
     ``mcp.tools`` config block. Clients other than Claude Code, which load
     every tool schema up front, are listed the five core tools unless a
     profile is chosen. Supports stdio

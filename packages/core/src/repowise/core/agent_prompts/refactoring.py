@@ -1,8 +1,8 @@
 """A refactoring plan, or a composed opportunity of plans, handed to an agent.
 
 Both read the plan through its recipe (:func:`build_recipe`), so the steps an
-agent is told to make are the ones plan detail, the CLI and code generation
-read. Takes the wire dicts the REST and MCP detail calls already serve.
+agent is told to make are the ones plan detail and the CLI read. Takes the wire
+dicts the REST and MCP detail calls already serve.
 """
 
 from __future__ import annotations
@@ -117,16 +117,15 @@ def _step_entry(step: Mapping[str, Any], marker: str, pad: str) -> str:
     )
 
 
-def _verify_lines(check: Mapping[str, Any], *, runnable: bool = True) -> list[str]:
-    """The guarding tests, most direct first; with *runnable*, an instruction to
-    run them and the command, and the timing a performance plan carries (a
-    reader that cannot run anything gets none of those)."""
-    lines = _test_lines(check, runnable=runnable)
-    measure = check.get("measure") if runnable else None
+def _verify_lines(check: Mapping[str, Any]) -> list[str]:
+    """The guarding tests, most direct first, the command that runs them, and
+    the timing a performance plan carries."""
+    lines = _test_lines(check)
+    measure = check.get("measure")
     return [*lines, "", *measure_lines(measure)] if measure else lines
 
 
-def _test_lines(check: Mapping[str, Any], *, runnable: bool) -> list[str]:
+def _test_lines(check: Mapping[str, Any]) -> list[str]:
     tests = check.get("tests") or []
     if not tests:
         return [check["text"]]
@@ -134,17 +133,13 @@ def _test_lines(check: Mapping[str, Any], *, runnable: bool) -> list[str]:
     rows = [f"- `{t}`" + (f" ({reasons[t]})" if reasons.get(t) else "") for t in tests]
     total = check.get("tests_total") or len(tests)
     shown = [f"{len(tests)} of {total} guarding tests shown."] if total > len(tests) else []
-    commands = (check.get("commands") or []) if runnable else []
+    commands = check.get("commands") or []
     run = ["", "Run:", "", "```", *commands, "```"] if commands else []
-    lead = (
-        "Run these before and after the change, the most direct first:"
-        if runnable
-        else "The tests that guard this change, the most direct first:"
-    )
+    lead = "Run these before and after the change, the most direct first:"
     return [lead, "", *rows, *shown, *run]
 
 
-def _verify_section(recipe: Mapping[str, Any], *, runnable: bool = True) -> str:
+def _verify_section(recipe: Mapping[str, Any]) -> str:
     post = recipe["postconditions"]
     check = next(p for p in post if p["kind"] == "verify")
     expect = [p["text"] for p in post if p["kind"] == "metric"]
@@ -152,7 +147,7 @@ def _verify_section(recipe: Mapping[str, Any], *, runnable: bool = True) -> str:
         [
             "## Verify",
             "",
-            "\n".join(_verify_lines(check, runnable=runnable)),
+            "\n".join(_verify_lines(check)),
             "\n" + bullet_list(f"Expect: {text}" for text in expect) if expect else "",
             "",
         ]
@@ -193,12 +188,10 @@ def _batch_check(batch: Mapping[str, Any]) -> list[str]:
     return out
 
 
-def _batched_entries(
-    recipe: Mapping[str, Any], numbered: bool, pad: str, *, runnable: bool = True
-) -> str:
+def _batched_entries(recipe: Mapping[str, Any], numbered: bool, pad: str) -> str:
     """The steps grouped by batch (``refactoring.batches``), each closed by its
-    check when the reader can run tests. Under an opportunity step (*pad*) the
-    batch lines are bullets with no blank line, so they stay inside the step."""
+    check. Under an opportunity step (*pad*) the batch lines are bullets with no
+    blank line, so they stay inside the step."""
     steps = {s["n"]: s for s in recipe["steps"]}
     batches = recipe["batches"]
     lead = f"{pad}- " if pad else ""
@@ -210,53 +203,19 @@ def _batched_entries(
             f"{lead}**Batch {batch['n']} of {len(batches)}: stages {first}-{last}**",
             "\n".join(entries),
         ]
-        if runnable:
-            blocks.append("\n".join(f"{lead}{line}" for line in _batch_check(batch)))
+        blocks.append("\n".join(f"{lead}{line}" for line in _batch_check(batch)))
     return ("\n" if pad else "\n\n").join(blocks)
 
 
-def _steps_section(recipe: Mapping[str, Any], *, runnable: bool = True) -> list[str]:
+def _steps_section(recipe: Mapping[str, Any]) -> list[str]:
     if recipe["advisory"]:
         body = "\n".join(_step_entry(s, "-", "") for s in recipe["steps"])
         return [f"## {_advisory_heading(recipe)}", "", body, ""]
     if recipe.get("batches"):
-        body = _batched_entries(recipe, True, "", runnable=runnable)
+        body = _batched_entries(recipe, True, "")
         return ["## Steps, in order, in batches", "", body, ""]
     body = "\n".join(_step_entry(s, f"{s['n']}.", "") for s in recipe["steps"])
     return ["## Steps, in order", "", body, ""]
-
-
-#: Blast-radius values a code-generation prompt carries: the reach a move or a
-#: class split has to keep working. Lists are cut, so one plan cannot flood it.
-_BLAST_LIST_CAP = 8
-
-
-def _blast_value(value: Any) -> str | None:
-    if isinstance(value, bool) or value is None:
-        return None
-    if isinstance(value, (int, float, str)):
-        return str(value)
-    if isinstance(value, list) and value:
-        items = [
-            f"{v['file_path']} ({v.get('commits')})" if isinstance(v, dict) and "file_path" in v
-            else str(v)
-            for v in value[:_BLAST_LIST_CAP]
-        ]
-        more = len(value) - len(items)
-        return ", ".join(items) + (f", +{more} more" if more > 0 else "")
-    return None
-
-
-def _blast_section(detail: Mapping[str, Any]) -> str:
-    blast = detail.get("blast_radius") or {}
-    rows = [
-        f"{key.replace('_', ' ')}: {text}"
-        for key, value in sorted(blast.items())
-        if (text := _blast_value(value)) is not None
-    ]
-    if not rows:
-        return ""
-    return join_sections(["## Blast radius", "", bullet_list(rows), ""])
 
 
 def _look_closer(flavor: str, call: str) -> str:
@@ -265,10 +224,8 @@ def _look_closer(flavor: str, call: str) -> str:
     return join_sections(["## Look closer (Repowise MCP)", "", f"`{call}`", ""])
 
 
-def _plan_sections(
-    recipe: Mapping[str, Any], repo_name: str | None, *, runnable: bool = True
-) -> list[str]:
-    """The plan itself, from its heading to Verify: what every reader of it gets."""
+def _plan_sections(recipe: Mapping[str, Any], repo_name: str | None) -> list[str]:
+    """The plan itself, from its heading to Verify."""
     target = recipe["target"]
     symbol = f" (`{target['symbol'].rsplit('::', 1)[-1]}`)" if target["symbol"] else ""
     facts = [f"Target: {_loc(target['file'], target['span'])}{symbol}"]
@@ -282,8 +239,8 @@ def _plan_sections(
         bullet_list(facts),
         "",
         _before_section(recipe),
-        *_steps_section(recipe, runnable=runnable),
-        _verify_section(recipe, runnable=runnable),
+        *_steps_section(recipe),
+        _verify_section(recipe),
     ]
 
 
@@ -302,22 +259,6 @@ def render_plan(
             *_plan_sections(recipe, repo_name),
             _look_closer(flavor, f'get_health(plan_id="{recipe["id"]}")'),
             *closing_sections([*_does_not(recipe), *_CONSTRAINTS], _PLAN_EXPECTED),
-        ]
-    )
-
-
-def render_plan_spec(detail: Mapping[str, Any]) -> str:
-    """The plan with no harness wording: its steps, checks, reach and what it
-    must not do, for a caller that frames the request itself (code generation,
-    which cannot run the tests, so they are listed, not prescribed)."""
-    recipe = build_recipe(detail)
-    return join_sections(
-        [
-            *_plan_sections(recipe, None, runnable=False),
-            _blast_section(detail),
-            "## Hard constraints",
-            "",
-            bullet_list(_does_not(recipe)),
         ]
     )
 
@@ -542,4 +483,4 @@ def render_opportunity(
     )
 
 
-__all__ = ["render_opportunity", "render_plan", "render_plan_spec"]
+__all__ = ["render_opportunity", "render_plan"]

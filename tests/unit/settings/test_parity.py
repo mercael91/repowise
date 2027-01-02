@@ -603,23 +603,13 @@ def test_coverage_defaults_match_the_coverage_config():
 
 def test_refactoring_and_assertion_defaults_match():
     from repowise.core.analysis.health.config import HealthConfig
-    from repowise.core.analysis.health.refactoring.llm.enrich import llm_enrichment_enabled
 
     real = HealthConfig._from_refactoring_block(None)
     assert real.refactoring_enabled == get("refactoring.enabled").default
     assert real.disabled_refactorings == get("refactoring.detectors.disabled").default
     assert real.refactoring_min_confidence == get("refactoring.min_confidence").default
     assert real.assert_extra_names == get("assertions.extra_names").default
-    assert llm_enrichment_enabled({}) == get("refactoring.llm.enabled").default
     assert real.duplication_enabled == get("health.duplication.enabled").default
-
-
-@pytest.mark.parametrize("value", ["false", "true", 0, 1, "maybe"])
-def test_refactoring_llm_reads_quoted_switches_like_the_registry(value):
-    from repowise.core.analysis.health.refactoring.llm.enrich import llm_enrichment_enabled
-
-    cfg = {"refactoring": {"llm": {"enabled": value}}}
-    assert llm_enrichment_enabled(cfg) is _registry("refactoring.llm.enabled", cfg)
 
 
 def test_test_selection_and_outcome_defaults_match():

@@ -255,8 +255,7 @@ class HealthConfig:
     severity_overrides: dict[str, Severity] = field(default_factory=dict)
     profile: str | None = None
     # Refactoring-layer knobs, sourced from the ``refactoring:`` block of
-    # ``.repowise/config.yaml`` (the same file the ``refactoring.llm.*`` keys
-    # already round-trip through). ``refactoring_enabled`` gates the whole
+    # ``.repowise/config.yaml``. ``refactoring_enabled`` gates the whole
     # deterministic detector pass; ``disabled_refactorings`` silences named
     # detectors (``extract_class`` / ``split_file`` / ...); ``refactoring_
     # min_confidence`` is the confidence floor applied at detection time, so a

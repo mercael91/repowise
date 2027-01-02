@@ -36,7 +36,6 @@ job continues without documentation, while the generate endpoints fail.
 | `POST /api/repos/{repo_id}/generate` | Writes an explicit page selection with a model (`repowise generate` over HTTP) | The job ends `failed` if no provider resolves |
 | `POST /api/pages/lookup/regenerate` | `single_page` job: regenerate one page | Same failure mode |
 | `POST /api/repos/{repo_id}/chat/messages` | Up to 10 model turns, plus a model call inside `get_answer` when the model uses it | Each turn bills input tokens again |
-| `POST /api/repos/{repo_id}/refactoring/{suggestion_id}/generate-code` | One model call for the refactored code and diff | Returns `cached: true` with no call when the same plan was generated before |
 | `POST /api/repos/{repo_id}/preflight` | Provider smoke test: a live call with `max_tokens=50` | Tiny but real spend, before any index job runs |
 | `POST /api/providers/{provider_id}/validate` | The same smoke test for one provider | Returns `{ok, provider, model, error}` instead of raising |
 | `POST /api/workspace/sync` | Runs a sync on every workspace repo | `full_resync=true` resyncs each repo. The default is an incremental sync per repo |
@@ -445,17 +444,13 @@ a crash does not lock a repo.
 These routes read or write the checkout, so they behave differently on a server
 without one:
 
-- write to `.repowise/config.yaml`: `PUT /api/repos/{id}/refactoring/settings`,
-  `PUT /api/repos/{id}/decisions/settings` (takes an `etag` from a previous
-  read and answers `409` on a lost write race)
+- write to `.repowise/config.yaml`: `PUT /api/repos/{id}/decisions/settings`
+  (takes an `etag` from a previous read and answers `409` on a lost write race)
 - write a file into the repo: `POST /api/repos/{id}/claude-md/generate` (`422`
   when the path is not accessible)
 - read the checkout: `GET /api/repos/{id}/file-content` (only files the indexer
   recorded, and never `.git` or `.repowise` paths),
-  `POST /api/repos/{id}/preflight`,
-  `POST /api/repos/{id}/refactoring/{suggestion_id}/generate-code`
-  (`404` without an accessible checkout, `403` unless `refactoring.llm.enabled`
-  is true)
+  `POST /api/repos/{id}/preflight`
 - validate the path at registration: `POST /api/repos` rejects a `local_path`
   that is not an existing git directory with `422`
 
@@ -486,7 +481,7 @@ Swagger groups operations by tag, one per router area:
 | Dependency graph, communities, paths, ego graphs | `graph` |
 | C4 diagrams, Structurizr and Mermaid export, zoom map | `c4` |
 | Health scores, findings, coverage, trends, badges | `code-health` |
-| Refactoring plans, opportunities, settings, code generation | `refactoring` |
+| Refactoring plans, opportunities | `refactoring` |
 | Dead-code findings | `dead-code` |
 | Change risk, hotspots, ownership, commits, co-changes | `git` |
 | Merged changes (Change Records) reconstructed from git | `changes` |

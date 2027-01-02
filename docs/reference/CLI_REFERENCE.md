@@ -14,7 +14,7 @@ Top-level commands (alphabetical): `agents`, `ask`, `attribution`, `augment`, `b
 **Do you need an LLM key?** Usually not. Most commands only read the index.
 
 - `init` never needs one. It calls an LLM only when you chose one (on the plan screen, with `--provider`, `--model` or `--prose`, or in the config), else it renders from structure.
-- LLM callers: `update` (unless `--index-only` or `--no-docs`), `generate`, `restyle`, `watch` (when it regenerates a page), `health --generate-code`, `workspace add --docs`.
+- LLM callers: `update` (unless `--index-only` or `--no-docs`), `generate`, `restyle`, `watch` (when it regenerates a page), `workspace add --docs`.
 - Index-only, no provider: everything else (`search`, `dead-code`, `doc-drift`, `health`, `risk`, `impacted-tests`, `decision`, `coverage`, `security`, `export`, `mcp`, `reindex`, `doctor`, ...).
 
 ## Contents
@@ -862,7 +862,7 @@ and matching rules: [test-intelligence.md](../architecture/test-intelligence.md#
 
 ### `repowise health [PATH]`
 
-Per-file scores from 59 deterministic detectors, pure Python over tree-sitter + git; no LLM by default.
+Per-file scores from 59 deterministic detectors, pure Python over tree-sitter + git; no LLM.
 
 ```bash
 repowise health                     # KPIs + lowest-scoring files
@@ -883,7 +883,6 @@ risk and test-quality smells. Guide: [`docs/layers/CODE_HEALTH.md`](../layers/CO
 | `--recompute` | Analyze the working tree in-process (slow on large repos, needed without an index). A whole-repo `table` run writes the results to the index. | off |
 | `--score <path>` | Score on-disk files before an update or PR. Repeatable. Without an index it scores code shape only. | |
 | `--against <rev>` | With `--score`: before, after and change against `<rev>`. | |
-| `--generate-code <selector>` | Patch for one `path::symbol` target. The only LLM flag (needs a provider). | |
 | `--plan <id>` | A stored plan as an agent prompt. JSON gives the recipe (preconditions, steps, postconditions). | |
 | `--trend` | Last 10 snapshots plus alerts (declining, predicted decline). | off |
 | `--badge` | shields.io badge URL/JSON. | off |
