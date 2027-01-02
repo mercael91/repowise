@@ -17,6 +17,9 @@ is deterministic (sorted tie-breaks) and near-optimal on the small, dense
 components real import cycles form. Where one link is enough, the one that
 imports the fewest names is taken, and any other as light is named beside it.
 
+A file that extends or implements a class of the other cannot have that
+dependency inverted, so such a link is never named.
+
 A cycle spans files, so — like Extract Helper — the suggestion is emitted
 only from the **canonical anchor** (the lexicographically smallest member),
 so one cycle yields one suggestion, not one per file.
@@ -27,6 +30,7 @@ from __future__ import annotations
 from typing import Any
 
 from ....ingestion.cycles import between_folders, cycle_edges
+from .graph_signals import file_of_symbol
 from .models import RefactoringContext, RefactoringSuggestion
 from .registry import RefactoringDetector, register
 
@@ -147,24 +151,63 @@ def _names(graph: Any, u: str, v: str) -> list[str]:
     return names if "*" not in names and _offered(graph, v).issuperset(names) else []
 
 
-def _weight(graph: Any, u: str, v: str) -> tuple[bool, int]:
-    """How much hangs on the link; a whole-module import comes last."""
-    names = _names(graph, u, v)
-    return (not names, len(names))
+def _inherits(graph: Any, u: str, v: str) -> bool:
+    """True if a declaration in *u* extends or implements one in *v*."""
+    return any(
+        data.get("edge_type") in ("extends", "implements") and file_of_symbol(base) == v
+        for _, symbol, defines in graph.out_edges(u, data=True)
+        if defines.get("edge_type") == "defines"
+        for _, base, data in graph.out_edges(symbol, data=True)
+    )
+
+
+def _weights(
+    graph: Any, edges: list[tuple[str, str]]
+) -> dict[tuple[str, str], tuple[bool, int]]:
+    """What each link that may be cut costs: the names it imports, a whole module
+    coming last. A link that carries inheritance may not be cut and has no weight."""
+    names = {e: _names(graph, *e) for e in edges if not _inherits(graph, *e)}
+    return {e: (not found, len(found)) for e, found in names.items()}
 
 
 def _lightest_cuts(
-    graph: Any, members: tuple[str, ...], edges: list[tuple[str, str]]
+    members: tuple[str, ...],
+    edges: list[tuple[str, str]],
+    weights: dict[tuple[str, str], tuple[bool, int]],
 ) -> list[tuple[str, str]]:
-    """The links that each open the loop alone and import the fewest names, sorted.
+    """The links that each open the loop alone and weigh the least, sorted.
 
-    Empty when no single link opens it.
+    *weights* holds the links that may be cut. Empty when none of them opens
+    the loop alone.
     """
-    alone = [e for e in edges if not _greedy_mfas(members, [x for x in edges if x != e])]
+    alone = [
+        e for e in edges if e in weights and not _greedy_mfas(members, [x for x in edges if x != e])
+    ]
     if not alone:
         return []
-    least = min(_weight(graph, *e) for e in alone)
-    return [e for e in alone if _weight(graph, *e) == least]
+    least = min(weights[e] for e in alone)
+    return [e for e in alone if weights[e] == least]
+
+
+def _cut_around(
+    members: tuple[str, ...],
+    edges: list[tuple[str, str]],
+    weights: dict[tuple[str, str], tuple[bool, int]],
+) -> list[tuple[str, str]]:
+    """A cut made of links in *weights* only, giving up the light ones first.
+
+    Empty when the links that may not be cut close a loop by themselves.
+    """
+    kept = [e for e in edges if e not in weights]
+    if _greedy_mfas(members, kept):
+        return []
+    cut = []
+    for edge in sorted((e for e in edges if e in weights), key=weights.__getitem__, reverse=True):
+        if _greedy_mfas(members, [*kept, edge]):
+            cut.append(edge)
+        else:
+            kept.append(edge)
+    return sorted(cut)
 
 
 @register
@@ -189,8 +232,13 @@ class BreakCycleDetector(RefactoringDetector):
         edges = cycle_edges(ctx.graph, members)
         if not edges:
             return []
-        lightest = _lightest_cuts(ctx.graph, members, edges)
-        cut = lightest[:1] or _greedy_mfas(members, edges)
+        weights = _weights(ctx.graph, edges)
+        lightest = _lightest_cuts(members, edges, weights)
+        cut = lightest[:1]
+        if not cut:
+            cut = _greedy_mfas(members, edges)
+            if any(e not in weights for e in cut):
+                cut = _cut_around(members, edges, weights)
         if not cut or len(cut) > _MAX_CUT_EDGES:
             return []
 
