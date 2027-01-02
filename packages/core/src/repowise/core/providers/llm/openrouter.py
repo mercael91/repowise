@@ -13,6 +13,7 @@ Popular models:
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
@@ -259,7 +260,8 @@ class OpenRouterProvider(SdkClientOwner, BaseProvider):
             self._model,
             base_url=self._base_url,
         ):
-            self.available_model_options()
+            # Blocking HTTP that fills the reasoning-model cache; keep it off the loop.
+            await asyncio.to_thread(self.available_model_options)
         reasoning_mode = _resolve_openrouter_reasoning_mode(
             reasoning, model=self._model, base_url=self._base_url
         )

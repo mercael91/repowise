@@ -5,6 +5,8 @@ All tests mock the AsyncOpenAI client — no real API calls are made.
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -310,6 +312,25 @@ async def test_generate_forwards_none_reasoning_extra_body():
         await provider.generate("system msg", "user msg", reasoning="none")
 
     assert captured_kwargs[0]["extra_body"] == {"reasoning": {"effort": "none"}}
+
+
+async def test_reading_the_model_list_leaves_the_event_loop_free(monkeypatch):
+    loop_ran = threading.Event()
+    seen: list[bool] = []
+
+    def slow_get(*_args, **_kwargs):
+        # Only the event loop sets it, so a request on the loop waits in vain.
+        seen.append(loop_ran.wait(timeout=2))
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr("httpx.get", slow_get)
+    provider = OpenRouterProvider(api_key="sk-or-test", model="anthropic/claude-sonnet-4.6")
+
+    asyncio.get_running_loop().call_soon(loop_ran.set)
+    with pytest.raises(ProviderError):
+        await provider.generate("system msg", "user msg", reasoning="minimal")
+
+    assert seen == [True]
 
 
 async def test_generate_rejects_reasoning_for_unsupported_openrouter_model(monkeypatch):
