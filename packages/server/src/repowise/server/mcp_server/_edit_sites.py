@@ -114,13 +114,14 @@ _PYTHON_EXTENSIONS = REGISTRY.extensions_for(("python",))
 # A statement that brings a name into a file, in the languages the graph
 # resolves imports for. Continuation lines are found by bracket balance.
 _IMPORT_START = re.compile(
-    r"^\s*(?:from\s+\S+\s+import\b|import\b|export\s.*\bfrom\b|export\s*\{|using\b|use\b"
+    r"^\s*(?:from\s+\S+\s+import\b|import\b|export\s.*\bfrom\b|export\s*(?:type\s*)?\{"
+    r"|using\b|use\b"
     r"|#\s*include\b|(?:const|let|var)\s.*\brequire\s*\()"
 )
 # A statement that can hand a local name to other files: export lists, default
 # exports, CommonJS export assignments and Python ``__all__``.
 _EXPORT_START = re.compile(
-    r"^\s*(?:export\s*(?:\{|\*|default\b)|(?:module\.)?exports\b|__all__\b)"
+    r"^\s*(?:export\s*(?:(?:type\s*)?[{*]|default\b)|(?:module\.)?exports\b|__all__\b)"
 )
 _CJS_EXPORT = re.compile(r"\bmodule\.exports\b|(?<![\w$.])exports\.")
 _EXPORT_LINE = re.compile(r"^\s*export\b")

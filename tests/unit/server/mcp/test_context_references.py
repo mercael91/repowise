@@ -509,6 +509,20 @@ async def test_plain_named_import_in_typescript_is_complete(session, repo_id, tm
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("head", ["export {", "export type {", "export type{"])
+async def test_name_in_a_wrapped_reexport_is_listed(session, repo_id, tmp_path, head):
+    """Renaming the symbol without this line breaks the build."""
+    barrel = f"{head}\n  other,\n  pick,\n}} from './a'\n"
+    files = {"web/a.ts": _PICK, "web/index.ts": barrel}
+    node = await _seed_js(session, repo_id, tmp_path, files)
+
+    out = await reference_edit_set(session, repo_id, tmp_path, node)
+
+    assert ("web/index.ts", 3, "import") in _sites(out)
+    assert out["complete"] is True, out.get("reasons")
+
+
+@pytest.mark.asyncio
 async def test_default_export_is_incomplete(session, repo_id, tmp_path):
     """``import anything from './a'`` binds a default export under any name."""
     node = await _seed_js(
