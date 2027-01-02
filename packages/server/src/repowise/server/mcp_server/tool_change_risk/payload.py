@@ -135,7 +135,7 @@ def _attach_health(
     if not diagnostics:
         for key in _HEALTH_DIAGNOSTIC_FIELDS:
             block.pop(key, None)
-    if expand:
+    if expand and delta.status != "timeout":
         from repowise.server.mcp_server._change_health import changed_symbol_rows, finding_row
 
         block["top_findings"] = [
@@ -221,10 +221,12 @@ def _diff_shape_sentence(payload: dict, diagnostics: dict) -> str:
 
 def _drill_down(payload: dict, delta: Any, finding_id: str, revspec: str | None) -> dict:
     """Expand one ephemeral change finding, or say why it is not there."""
+    from repowise.server.mcp_server._savings.interaction import error_reply
+
+    if delta.status == "timeout":
+        return error_reply("timeout", {"error": delta.explanation})
     match = next((f for f in delta.findings if f.change_finding_id == finding_id), None)
     if match is None:
-        from repowise.server.mcp_server._savings.interaction import error_reply
-
         return error_reply(
             "not_found",
             {

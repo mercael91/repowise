@@ -5,13 +5,18 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections import OrderedDict
+from collections.abc import Coroutine
 from typing import Any
 
 import structlog
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from repowise.core.analysis.change_health.child import ChildProcessDeltaService
+from repowise.core.analysis.change_health.child import (
+    CHILD_TIMEOUT_SECONDS,
+    ChildProcessDeltaService,
+)
+from repowise.core.analysis.change_health.models import ChangeHealthDelta
 from repowise.core.analysis.change_health.service import (
     ChangeHealthDeltaService,
     DeltaRequest,
@@ -20,6 +25,7 @@ from repowise.core.analysis.change_risk.features import revspec_head
 
 # Patchable names are read off the package at call time so patches reach them.
 from repowise.server.mcp_server import tool_change_risk as _pkg
+from repowise.server.mcp_server._call_tasks import start_call_task
 from repowise.server.mcp_server._failure_shield import (
     is_stale_server_error,
     stale_server_notice,
@@ -66,7 +72,9 @@ async def _evidence_block(
             async with get_session(session_factory) as session:
                 repo = await _pkg._get_repo(session)
                 row = await stored_change_at(session, repo.id, ctx.path, revspec)
-                if row is not None and not scoped and not result.riskignore_excludes:
+                # A comparison that ran out of time is not kept as the change's record.
+                whole = not scoped and not result.riskignore_excludes
+                if row is not None and whole and delta.status != "timeout":
                     evidence = await change_evidence(
                         session, repo.id, ctx.path, row, risk=result, health=delta
                     )
@@ -155,6 +163,45 @@ async def _index_dependents(ctx: Any) -> dict[str, int] | None:
         return None
 
 
+#: The longest a call waits for the health comparison. The slowest first call
+#: measured on this repository (34 files) took 45 s; a busy machine gets 4x that.
+#: The child stops at the same age, so nothing outlives the answer by much.
+HEALTH_LIMIT_SECONDS = float(CHILD_TIMEOUT_SECONDS)
+
+
+def _timed_out_delta() -> ChangeHealthDelta:
+    """The comparison that ran out of time: no finding, and no claim of none."""
+    return ChangeHealthDelta(
+        status="timeout",
+        explanation=(
+            f"Health is unavailable: the comparison did not finish in "
+            f"{HEALTH_LIMIT_SECONDS:.0f} s and was stopped. This is not a clean result. "
+            "Ask again, or name fewer files with include_paths."
+        ),
+        base=None,
+        head=None,
+        comparison_basis="not_compared",
+        fingerprint=None,
+    )
+
+
+async def _delta_within_limit(compare: Coroutine[Any, Any, Any]) -> Any:
+    """Await *compare* for at most :data:`HEALTH_LIMIT_SECONDS`.
+
+    The comparison is a helper task of the call, which ends it. Only the wait
+    is bounded here: a thread cannot be stopped, a child stops at its own limit.
+    """
+    task = start_call_task(compare)
+    try:
+        done, _ = await asyncio.wait({task}, timeout=HEALTH_LIMIT_SECONDS)
+        if done:
+            return task.result()
+    finally:
+        task.cancel()
+    log.warning("change_health_comparison_timed_out", limit_s=HEALTH_LIMIT_SECONDS)
+    return _timed_out_delta()
+
+
 async def _delta_with_index(
     ctx: Any,
     revspec: str | None,
@@ -184,8 +231,6 @@ def _compare_health(
     dependents: dict[str, int] | None = None,
 ) -> Any:
     """Run the comparison, degrading to an explicit unavailable state."""
-    from repowise.core.analysis.change_health.models import ChangeHealthDelta
-
     try:
         return _pkg._delta_service(repo_path).compare(
             DeltaRequest(
@@ -199,6 +244,9 @@ def _compare_health(
                 find_clones=False,
             )
         )
+    except TimeoutError:
+        log.warning("change_health_child_timed_out", revspec=revspec)
+        return _timed_out_delta()
     except Exception as exc:
         log.warning("change_health_comparison_failed", revspec=revspec, error=str(exc))
         explanation = (

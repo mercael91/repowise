@@ -48,6 +48,7 @@ from .git_failure import REVSPEC_FORMS, diagnose
 from .health import (
     _attach_health_references,
     _delta_with_index,
+    _delta_within_limit,
     _evidence_block,
     _repository,
     _scored_repo,
@@ -166,7 +167,7 @@ def _debug_timings(timings: dict[str, int]) -> dict[str, Any]:
 async def _timed_delta(timings: dict[str, int], compare: Any) -> Any:
     """Await the health comparison, timing it apart from the blocks it overlaps."""
     with _timed(timings, "health_delta"):
-        return await compare
+        return await _delta_within_limit(compare)
 
 
 def _start_delta(

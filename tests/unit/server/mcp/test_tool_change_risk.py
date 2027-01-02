@@ -6,7 +6,9 @@ become a named state, never a crash or an empty list that reads as all-clear.
 
 from __future__ import annotations
 
+import asyncio
 import subprocess
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -1026,6 +1028,42 @@ async def test_index_dependents_are_read_once_per_index_state(setup_mcp, factory
     monkeypatch.setattr(_index_state, "index_state_key", lambda repository: "after-update")
     assert await health._index_dependents(ctx) == first
     assert len(reads) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("include", [None, ["findings"]])
+async def test_a_comparison_out_of_time_leaves_the_rest_of_the_reply(
+    branch_repo, monkeypatch, include
+):
+    """The wait ends, the reply says health is unknown, and no helper outlives the call."""
+    from repowise.server.mcp_server.tool_change_risk import health
+
+    async def _context(_repo):
+        return SimpleNamespace(path=str(branch_repo), session_factory=None, alias="")
+
+    never = threading.Event()
+    monkeypatch.setattr(tool, "_resolve_repo_context", _context)
+    monkeypatch.setattr(tool, "_compare_health", lambda *_a: never.wait(60))
+    monkeypatch.setattr(health, "HEALTH_LIMIT_SECONDS", 0.2)
+    before = asyncio.all_tasks()
+    try:
+        reply = await asyncio.wait_for(
+            tool.get_change_risk("feat", baseline=0, include=include), timeout=30
+        )
+        await asyncio.sleep(0)
+        assert asyncio.all_tasks() == before
+        drilled = await tool.get_change_risk("feat", baseline=0, finding_id="cf_1")
+    finally:
+        never.set()
+
+    assert reply["directive"]["status"] == "unknown"
+    assert "could not be compared" in reply["directive"]["headline"]
+    # Status and reason only: a count of zero would read as "nothing got worse".
+    assert set(reply["health_delta"]) == {"status", "explanation", "basis"}
+    assert reply["health_delta"]["status"] == "timeout"
+    assert "not a clean result" in reply["health_delta"]["explanation"]
+    assert {"impacted_tests", "diff_shape"} <= set(reply)
+    assert "did not finish" in drilled["error"]
 
 
 @pytest.mark.asyncio

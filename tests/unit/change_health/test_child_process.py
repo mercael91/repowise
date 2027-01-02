@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import dataclasses
+import subprocess
+
+import pytest
 
 from repowise.core.analysis.change_health import child
 from repowise.core.analysis.change_health.child import CHILD_MIN_FILES, ChildProcessDeltaService
@@ -71,6 +74,35 @@ def test_a_failed_child_falls_back_to_the_thread(make_repo, monkeypatch):
     assert _plain(_compare(ChildProcessDeltaService, repo)) == _plain(
         _compare(ChangeHealthDeltaService, repo)
     )
+
+
+def test_a_child_out_of_time_is_killed_and_not_replaced_by_the_thread(make_repo, monkeypatch):
+    repo = _wide_change(make_repo, CHILD_MIN_FILES)
+    started: list[subprocess.Popen] = []
+
+    class _Recorded(subprocess.Popen):
+        def __init__(self, args, *rest, **kwargs):
+            super().__init__(args, *rest, **kwargs)
+            if "-P" in args:
+                started.append(self)
+
+    def _second_run(*_a):
+        raise AssertionError("the thread compared after the child was given up")
+
+    monkeypatch.setattr(subprocess, "Popen", _Recorded)
+    monkeypatch.setattr(child, "_ENTRY", "import time; time.sleep(60)")
+    monkeypatch.setattr(child, "CHILD_TIMEOUT_SECONDS", 0.5)
+    monkeypatch.setattr(ChangeHealthDeltaService, "_compare_uncached", _second_run)
+
+    with pytest.raises(TimeoutError):
+        _compare(ChildProcessDeltaService, repo)
+
+    assert [proc.poll() is not None for proc in started] == [True]
+    # Its slot is free again for the next comparison.
+    held = [child._CHILD_SLOTS.acquire(blocking=False) for _ in range(child.CHILD_LIMIT)]
+    for _ in filter(None, held):
+        child._CHILD_SLOTS.release()
+    assert all(held)
 
 
 def test_a_comparison_past_the_child_limit_runs_in_its_thread(make_repo, monkeypatch):

@@ -475,7 +475,7 @@ Both revisions are analysed from their own content. A head finding is reported o
 | Field | Meaning |
 |-------|---------|
 | `scope` | Changed, eligible, analysed, skipped, failed counts |
-| `status` | `available`, `partial` or `unavailable`. `partial` is never a clean bill |
+| `status` | `available`, `partial`, `unavailable` or `timeout`. `partial` is never a clean bill. `timeout`: no answer in 180 seconds, so the block holds only `status`, `explanation` and `basis`, and the rest of the reply stands |
 | `introduced`, `worsened`, `resolved` | Totals |
 | `top_findings`, `findings_total` | Three most actionable, and the count |
 | `files`, `files_total` | Up to 10 files with `base_score`, `head_score`, `nloc_base`, `nloc_head`. A deleted file has a base-only row, with `moved_to` when split |

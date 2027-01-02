@@ -173,6 +173,13 @@ def health_delta_block(
     ``files`` rows leave out the structure deductions their scores already
     state; *full* keeps them.
     """
+    if delta.status == "timeout":
+        # No counts: a row of zeros would read as a change that broke nothing.
+        return {
+            "status": delta.status,
+            "explanation": delta.explanation,
+            "basis": delta.comparison_basis,
+        }
     emitted = review_order(delta.findings)[:TOP_FINDINGS_LIMIT]
     block: dict[str, Any] = {
         "status": delta.status,

@@ -32,7 +32,8 @@ log = structlog.get_logger(__name__)
 #: 2-3 s of imports, roughly what a thread spends comparing eight files.
 CHILD_MIN_FILES = 8
 
-#: A child still running after this is abandoned and the thread compares.
+#: A child still running after this is killed and the comparison is given up: the
+#: thread would need as long again, with nothing to stop it.
 CHILD_TIMEOUT_SECONDS = 180
 
 #: Children running at once; a comparison past this many runs in its thread.
@@ -50,7 +51,8 @@ class ChildProcessDeltaService(ChangeHealthDeltaService):
 
     Uncommitted work and small changes compare in process: the base-side cache
     serves repeated reviews of the same edits, and a small comparison costs
-    less than starting a child. A child that fails falls back to the thread.
+    less than starting a child. A child that fails falls back to the thread; one
+    that runs out of time raises ``TimeoutError``, so no answer is kept for it.
     The child builds the default analyzer from *repo_path*, so a service given
     its own analyzer or rules compares in process too.
     """
@@ -60,7 +62,9 @@ class ChildProcessDeltaService(ChangeHealthDeltaService):
             return super()._compare_uncached(request, pair)
         try:
             return _run_child(self.repo_path, self.rules_fingerprint, self.cache_dir, request, pair)
-        except Exception as exc:  # failed to start, crashed, timed out, or bad output
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError(f"no health comparison within {exc.timeout:.0f} s") from exc
+        except Exception as exc:  # failed to start, crashed, or bad output
             log.warning("change_health_child_failed", error=f"{type(exc).__name__}: {exc}")
         finally:
             _CHILD_SLOTS.release()
