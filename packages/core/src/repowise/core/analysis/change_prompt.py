@@ -6,7 +6,6 @@ list of files is a start: what the index can not hold is found by the search onl
 
 from __future__ import annotations
 
-import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -16,7 +15,7 @@ from repowise.core.ingestion.symbol_identity import base_symbol_id
 from repowise.core.test_paths import is_test_related_path
 
 from .change_plan import AffectedFile, ChangePlan, CopyUsers, State, Why
-from .spellings import search_command, spelling_pattern
+from .spellings import search_command, shell_word, spelling_pattern, without_left_out
 
 if TYPE_CHECKING:
     from .test_reach import ReachState
@@ -118,7 +117,11 @@ def _drop(parts: list[_Part], over: int) -> int:
 
 
 def _assemble(plan: ChangePlan, facts: PromptFacts, search: str, parts: Sequence[_Part]) -> str:
-    start = [f"Search first, the lists below can miss places:  {search}"]
+    start = [
+        f"Search first, the lists below can miss places:  {search}",
+        "It leaves out .env, .pem and .key files. If the name may be in a .env.example, look"
+        " there too.",
+    ]
     if plan.not_searched:
         start.append(f"The lists come from the code index. Not searched: {_join(plan.not_searched)}.")
     if thin := _thin_list(plan):
@@ -193,10 +196,12 @@ def _search(plan: ChangePlan) -> str:
     if spelled := [p for p in patterns.values() if p]:
         commands.append(search_command("|".join(spelled)))
     # A name of one word is a common word in any case: only as it is written.
-    if plain := [name for name in names if not patterns[name]]:
-        whole = "w" if all(name.isidentifier() for name in plain) else ""
-        written = " ".join(f"-e {shlex.quote(_line(name))}" for name in plain)
-        commands.append(f"git grep -n{whole}F {written}")
+    plain = {_line(name): shell_word(_line(name)) for name in names if not patterns[name]}
+    if words := {name: word for name, word in plain.items() if word}:
+        whole = "w" if all(map(str.isidentifier, words)) else ""
+        written = " ".join(f"-e {word}" for word in words.values())
+        commands.append(f"git grep -n{whole}F {written}{without_left_out()}")
+    commands += [f"search for this name yourself: {name}" for name in plain if name not in words]
     return "  and  ".join(commands)
 
 

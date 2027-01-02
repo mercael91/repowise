@@ -8,10 +8,14 @@ runs the search or hands it on.
 from __future__ import annotations
 
 import re
-import shlex
 
 #: Names shorter than this, all words together, match too much in any case.
 MIN_LETTERS = 6
+#: What a command handed to somebody else does not print: the usual files with credentials.
+#: Few and exact, as a file left out here is one the reader does not hear of.
+LEFT_OUT = ("**/.env*", "**/*.env", "**/*.pem", "**/*.key")
+# Means itself inside double quotes in bash, PowerShell and cmd.exe alike.
+_QUOTABLE = re.compile(r"[\w ./,:;#@+=~*?<>|&()\[\]{}'^-]+")
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 
 
@@ -33,5 +37,19 @@ def spelling_pattern(name: str) -> str | None:
 
 
 def search_command(pattern: str) -> str:
-    """The command that prints every tracked line matching *pattern*, in any case."""
-    return f"git grep -niE {shlex.quote(pattern)}"
+    """The command that prints every tracked line matching *pattern*, in any case, outside
+    the files :data:`LEFT_OUT`. Double quotes, which bash, PowerShell and cmd.exe all read."""
+    return f'git grep -niE "{pattern}"{without_left_out()}'
+
+
+def without_left_out() -> str:
+    """The end of a git command that keeps the files :data:`LEFT_OUT` out of it."""
+    return " --" + "".join(f' ":(exclude,icase,glob){spec}"' for spec in LEFT_OUT)
+
+
+def shell_word(text: str) -> str | None:
+    """*text* as one argument for bash, PowerShell and cmd.exe; ``None`` when one of them
+    would read something else in it."""
+    if re.fullmatch(r"[\w./-]+", text):
+        return text
+    return f'"{text}"' if _QUOTABLE.fullmatch(text) else None

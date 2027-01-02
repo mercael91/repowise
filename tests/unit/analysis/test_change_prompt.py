@@ -10,6 +10,7 @@ import pytest
 from repowise.core.analysis.change_plan import AffectedFile, ChangePlan, CopyUsers, change_plan
 from repowise.core.analysis.change_prompt import PromptFacts, render_prompt
 from repowise.core.analysis.change_ties import StoredLink, StoredLinks, StoredSymbol
+from repowise.core.analysis.spellings import without_left_out
 
 CHANGES = AffectedFile("app/login.py", "changes", "imports_it_directly", (12, 30))
 LOOK = AffectedFile("docs/auth.md", "look", "doc_link")
@@ -28,7 +29,7 @@ def test_the_search_for_every_spelling_comes_before_the_lists() -> None:
     text = render_prompt(MOVE, PromptFacts(line=7))
 
     assert text.startswith("Move `client_id` (app/auth.py:7) to app/ids.py.\n\nSearch first")
-    command = re.search(r"git grep -niE '(.+)'", text)
+    command = re.search(r'git grep -niE "([^"]+)"', text)
     assert command is not None
     for written in ("client-ID", "X-Client-ID", "clientId", "CLIENT_ID"):
         assert re.search(command[1], written, re.IGNORECASE)
@@ -91,7 +92,7 @@ def test_a_long_list_is_cut_to_the_budget_with_its_count_and_command() -> None:
 
     assert len(text) <= 3000
     shown = text.count("app/part_")
-    assert f"  and {399 - shown} more: git grep -niE 'client[-_ ]?id'" in text
+    assert f'  and {399 - shown} more: git grep -niE "client[-_ ]?id" -- ' in text
     assert LOOK.path in text
 
 
@@ -141,19 +142,30 @@ def test_open_questions_and_facts_are_printed_on_one_line_each() -> None:
 @pytest.mark.parametrize(
     ("target", "parts", "command"),
     [
-        ("app/walk.py::Traverser", (), "git grep -nwF -e Traverser\n"),
-        ("src/ids/index.ts", (), "git grep -nwF -e ids\n"),
-        ("A.java::Api::getUser#1(String)", (), "git grep -niE 'get[-_ ]?user'\n"),
+        ("app/walk.py::Traverser", (), "git grep -nwF -e Traverser"),
+        ("src/ids/index.ts", (), "git grep -nwF -e ids"),
+        ("A.java::Api::getUser#1(String)", (), 'git grep -niE "get[-_ ]?user"'),
         (
             "app/auth.py",
             ("new_token", "check"),
-            "git grep -niE 'new[-_ ]?token'  and  git grep -nwF -e check\n",
+            f'git grep -niE "new[-_ ]?token"{without_left_out()}  and  git grep -nwF -e check',
         ),
+        ("src/a file.py", (), 'git grep -nF -e "a file"'),
+        ("a.cs::operator<<", (), 'git grep -nF -e "operator<<"'),
     ],
 )
 def test_what_is_searched_for(target: str, parts: tuple[str, ...], command: str) -> None:
     plan = ChangePlan(target=target, kind="split" if parts else "remove", parts=parts)
-    assert command in render_prompt(plan)
+    assert f"{command}{without_left_out()}\n" in render_prompt(plan)
+
+
+@pytest.mark.parametrize("name", ['a"b', "$scope", "a`b", "100%a%", "a\\b"])
+def test_a_name_a_shell_would_read_stands_in_no_command(name: str) -> None:
+    plan = ChangePlan("app/auth.py", kind="split", parts=(name, "check"))
+    search = render_prompt(plan).split("miss places:  ")[1].splitlines()[0]
+    assert search == (
+        f"git grep -nwF -e check{without_left_out()}  and  search for this name yourself: {name}"
+    )
 
 
 def test_a_merge_lists_the_copies_with_their_users() -> None:
@@ -209,7 +221,10 @@ def test_the_whole_text_from_stored_rows() -> None:
     assert render_prompt(plan, PromptFacts(line=7)) == (
         "Move `client_id` (app/auth.py:7) to app/ids.py.\n"
         "\n"
-        "Search first, the lists below can miss places:  git grep -niE 'client[-_ ]?id'\n"
+        "Search first, the lists below can miss places:  "
+        f'git grep -niE "client[-_ ]?id"{without_left_out()}\n'
+        "It leaves out .env, .pem and .key files. If the name may be in a .env.example, look"
+        " there too.\n"
         "The lists come from the code index. Not searched: strings, mocks, config,"
         " docs that name the symbol.\n"
         "\n"
